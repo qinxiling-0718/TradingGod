@@ -1,0 +1,41 @@
+jobs:
+  - name: morning_data_sync
+    freq: daily
+    time: "08:45"
+    role: data_steward
+    note: "每个交易日早盘拉取T-1收盘数据、31行业宽度与上交所早间披露的两融数据并做PIT审计"
+  - name: morning_order_push
+    freq: daily
+    time: "09:00"
+    role: trend_market_regime
+    channel: feishu
+    note: "每个交易日 09:00 推送《早盘市场状态与操作指令单》（集合竞价前15分钟，便于人工挂单）"
+  - name: data_quality
+    freq: daily
+    time: "17:30"
+    role: data_steward
+  - name: market_regime
+    freq: daily
+    time: "17:45"
+    role: trend_market_regime
+  - name: trend_eval
+    freq: weekly
+    weekday: 4
+    time: "18:00"
+    desk: trend
+  - name: walk_forward
+    freq: monthly
+    day: 1
+    time: "18:00"
+    desk: trend
+  - name: performance_review
+    freq: monthly
+    day: 1
+    time: "18:15"
+    role: performance_attribution
+  - name: methodology_review
+    freq: quarterly
+    month: 1
+    day: 1
+    time: "18:30"
+    desk: shared

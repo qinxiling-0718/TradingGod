@@ -1,0 +1,433 @@
+# TradingGod — 声明式核准资产与角色池（Asset-Role Registry）
+# 宪法原则：
+#   1. 人类负责选池与标注资产宏观角色（发挥基本面与业务识别优势）；
+#   2. 系统铁律负责市场状态/流动性择时、桶级集中度上限、反拥挤过滤与日频快出风控。
+
+version: 1
+updated_at: "2026-12-27"
+
+# 桶级最大仓位上限（按市场状态控制，严禁再次出现单一高相关赛道 100% 裸奔）
+bucket_caps:
+  a_offense_etf:
+    ignition: 0.70
+    normal: 0.50
+    crowded: 0.35
+    defense: 0.00
+  tech_offense:
+    ignition: 0.55
+    normal: 0.40
+    crowded: 0.25
+    defense: 0.00
+  a_core_etf:
+    ignition: 0.40
+    normal: 0.35
+    crowded: 0.20
+    defense: 0.00
+  a_dividend_etf:
+    ignition: 0.30
+    normal: 0.40
+    crowded: 0.40
+    defense: 0.35
+  defensive_dividend:
+    ignition: 0.30
+    normal: 0.40
+    crowded: 0.40
+    defense: 0.35
+  energy_export:
+    ignition: 0.30
+    normal: 0.25
+    crowded: 0.15
+    defense: 0.00
+  commercial_space:
+    ignition: 0.20
+    normal: 0.15
+    crowded: 0.10
+    defense: 0.00
+  innovative_pharma:
+    ignition: 0.25
+    normal: 0.25
+    crowded: 0.20
+    defense: 0.15
+  consumer_growth:
+    ignition: 0.25
+    normal: 0.25
+    crowded: 0.20
+    defense: 0.15
+  consumer_elec_export:
+    ignition: 0.25
+    normal: 0.20
+    crowded: 0.15
+    defense: 0.00
+  hk_offense_etf:
+    ignition: 0.45
+    normal: 0.35
+    crowded: 0.25
+    defense: 0.20
+  overseas_etf:
+    ignition: 0.40
+    normal: 0.45
+    crowded: 0.45
+    defense: 0.50
+  safe_gold_etf:
+    ignition: 0.30
+    normal: 0.40
+    crowded: 0.45
+    defense: 0.50
+
+single_asset_caps:
+  etf: 0.45
+  etf_ignition: 0.50
+  stock: 0.15
+  stock_defensive: 0.20
+
+# ── 1. 核准 ETF 池（8 核心 + 1 参照）──────────────────────────────
+etfs:
+  - ts_code: "588000.SH"
+    name: "科创50ETF"
+    bucket: "a_offense_etf"
+    role: "a_offense"
+    sub_theme: "国家队主导硬科技"
+    tradable: true
+    note: "科创50主力进攻载体，流动性与国家队定价主导"
+
+  - ts_code: "159915.SZ"
+    name: "创业板ETF"
+    bucket: "a_offense_etf"
+    role: "a_offense"
+    sub_theme: "A股高弹性成长"
+    tradable: true
+    note: "创业板主力进攻载体，高波动高弹性"
+
+  - ts_code: "510300.SH"
+    name: "沪深300ETF"
+    bucket: "a_core_etf"
+    role: "a_core"
+    sub_theme: "大盘核心权重"
+    tradable: true
+    note: "机构大盘核心基准"
+
+  - ts_code: "510880.SH"
+    name: "红利ETF"
+    bucket: "a_dividend_etf"
+    role: "a_dividend"
+    sub_theme: "高股息价值"
+    tradable: true
+    note: "A股红利压舱石，需按含分红总收益复权跟踪"
+
+  - ts_code: "512890.SH"
+    name: "红利低波ETF"
+    bucket: "a_dividend_etf"
+    role: "a_dividend"
+    sub_theme: "红利低波防御"
+    tradable: false
+    note: "红利低波观察对照标的，暂不与510880重复占槽"
+
+  - ts_code: "518880.SH"
+    name: "黄金ETF"
+    bucket: "safe_gold_etf"
+    role: "safe_gold"
+    sub_theme: "全球避险商品"
+    tradable: true
+    note: "绝对避险资产之一，但必须要求自身趋势向上才配置"
+
+  - ts_code: "513100.SH"
+    name: "纳指ETF"
+    bucket: "overseas_etf"
+    role: "overseas_offense"
+    sub_theme: "海外科技权益"
+    tradable: true
+    note: "海外核心复利资产，对冲A股独立熊市周期"
+
+  - ts_code: "513180.SH"
+    name: "恒生科技指数ETF"
+    bucket: "hk_offense_etf"
+    role: "hk_offense"
+    sub_theme: "港股科技弹性"
+    tradable: true
+    note: "港股高弹性科技，严控熊市假反弹追高"
+
+  - ts_code: "513050.SH"
+    name: "中概互联网ETF"
+    bucket: "hk_offense_etf"
+    role: "hk_platform_ai"
+    sub_theme: "消费平台+大模型应用"
+    tradable: true
+    note: "中国互联网平台+大模型应用载体，趋势偏厚重需耐心"
+
+# ── 2. 角色化核心个股池（按大类链路组织）─────────────────────────
+stocks:
+  # === 大科技链路：半导体设备与材料 ===
+  - ts_code: "688120.SH"
+    name: "华海清科"
+    bucket: "tech_offense"
+    role: "semi_equipment"
+    sub_theme: "科创50代表/半导体设备"
+    tradable: true
+    note: "CMP设备龙头，一定程度代表科创50国家队硬科技方向"
+
+  - ts_code: "688072.SH"
+    name: "拓荆科技"
+    bucket: "tech_offense"
+    role: "semi_equipment"
+    sub_theme: "科创50代表/半导体设备"
+    tradable: true
+    note: "薄膜沉积设备龙头，代表科创50自主可控主线"
+
+  - ts_code: "300054.SZ"
+    name: "鼎龙股份"
+    bucket: "tech_offense"
+    role: "semi_material"
+    sub_theme: "创业板半导体材料"
+    tradable: true
+    note: "CMP抛光垫及半导体材料平台，创业板硬科技代表"
+
+  # === 大科技链路：光模块 / PCB / 算力硬件出海 ===
+  - ts_code: "300684.SZ"
+    name: "中石科技"
+    bucket: "tech_offense"
+    role: "optical_hardware"
+    sub_theme: "光模块出海散热映射"
+    tradable: true
+    note: "光模块/AI终端散热材料出海映射标的"
+
+  - ts_code: "688536.SH"
+    name: "思瑞浦"
+    bucket: "tech_offense"
+    role: "analog_semi"
+    sub_theme: "科创模拟芯片+光模块因子"
+    tradable: true
+    note: "科创模拟芯片业绩修复，具备一定光模块/通信因子"
+
+  - ts_code: "688498.SH"
+    name: "源杰科技"
+    bucket: "tech_offense"
+    role: "optical_chip"
+    sub_theme: "CPO/高速光芯片"
+    tradable: true
+    note: "CPO与高速激光器光芯片核心稀缺标的"
+
+  - ts_code: "300308.SZ"
+    name: "中际旭创"
+    bucket: "tech_offense"
+    role: "optical_leader"
+    sub_theme: "创业板算力龙头"
+    tradable: true
+    note: "创业板光模块绝对龙头（高波动周期教训标，严守趋势与拥挤风控）"
+
+  - ts_code: "002463.SZ"
+    name: "沪电股份"
+    bucket: "tech_offense"
+    role: "pcb_leader"
+    sub_theme: "深指AI算力PCB龙头"
+    tradable: true
+    note: "AI服务器与高速交换机PCB核心龙头"
+
+  - ts_code: "002384.SZ"
+    name: "东山精密"
+    bucket: "tech_offense"
+    role: "contrarian_hardware"
+    sub_theme: "筹码反差/硬业务硬件"
+    tradable: true
+    note: "散户筹码拥挤但真实业务扎实的高反差标的，重点监控换手拥挤度"
+
+  # === 大科技链路：国产算力与先进封测 ===
+  - ts_code: "688256.SH"
+    name: "寒武纪"
+    bucket: "tech_offense"
+    role: "domestic_compute"
+    sub_theme: "国产AI算力芯片核心"
+    tradable: true
+    note: "国产算力芯片核心代表"
+
+  - ts_code: "688820.SH"
+    name: "盛合晶微"
+    bucket: "tech_offense"
+    role: "hbm_packaging"
+    sub_theme: "国产HBM与先进封测核心"
+    tradable: true
+    note: "国产HBM/2.5D/3D先进封测核心标的（次新需注意上市天数达标后再进信号）"
+
+  # === 大科技链路：网络安全 ===
+  - ts_code: "688561.SH"
+    name: "奇安信"
+    bucket: "tech_offense"
+    role: "cybersecurity"
+    sub_theme: "网络安全/AI安全"
+    tradable: true
+    note: "网安与政企安全核心龙头"
+
+  - ts_code: "300454.SZ"
+    name: "深信服"
+    bucket: "tech_offense"
+    role: "cybersecurity"
+    sub_theme: "网络安全+云计算+AI安全"
+    tradable: true
+    note: "网安+企业IT基础设施龙头"
+
+  # === 大科技链路：端侧AI与机器人 ===
+  - ts_code: "603893.SH"
+    name: "瑞芯微"
+    bucket: "tech_offense"
+    role: "edge_ai_soc"
+    sub_theme: "端侧AI芯片/机器人主控"
+    tradable: true
+    note: "端侧AI SoC与机器人端侧算力核心芯片"
+
+  - ts_code: "688017.SH"
+    name: "绿的谐波"
+    bucket: "tech_offense"
+    role: "robotics"
+    sub_theme: "人形机器人核心减速器"
+    tradable: true
+    note: "机器人谐波减速器龙头（高拥挤警告，严守反追高与移动止损）"
+
+  # === 大科技链路：AI下游应用 / 股权穿透 / AI医药 ===
+  - ts_code: "002432.SZ"
+    name: "九安医疗"
+    bucket: "tech_offense"
+    role: "equity_lookthrough_ai"
+    sub_theme: "股权穿透/AI生态投资"
+    tradable: true
+    note: "手握充沛现金与前沿科技/AI股权穿透敞口"
+
+  - ts_code: "603203.SH"
+    name: "快克智能"
+    bucket: "tech_offense"
+    role: "ai_application_equip"
+    sub_theme: "AI应用/精密自动化与先进封装设备"
+    tradable: true
+    note: "下游精密智能装备与AI应用自动化受益标的"
+
+  - ts_code: "688222.SH"
+    name: "成都先导"
+    bucket: "innovative_pharma"
+    role: "ai_pharma"
+    sub_theme: "AI制药/DEL分子库"
+    tradable: true
+    note: "AI+创新药下游应用代表，归入创新药桶分散科技相关性"
+
+  # === 避险与红利周期核心个股 ===
+  - ts_code: "601899.SH"
+    name: "紫金矿业"
+    bucket: "defensive_dividend"
+    role: "overseas_cyclical"
+    sub_theme: "海外权益映射+金铜顺周期"
+    tradable: true
+    note: "全球化矿业龙头，扮演海外资源权益+通胀顺周期角色"
+
+  - ts_code: "601919.SH"
+    name: "中远海控"
+    bucket: "defensive_dividend"
+    role: "dividend_cyclical"
+    sub_theme: "高股息红利+全球贸易周期"
+    tradable: true
+    note: "高现金流高分红周期龙头，扮演红利+外需周期角色"
+
+  - ts_code: "600036.SH"
+    name: "招商银行"
+    bucket: "defensive_dividend"
+    role: "domestic_defensive"
+    sub_theme: "境内高股息核心避险"
+    tradable: true
+    note: "零售银行龙头，扮演境内价值避险与底仓压舱石角色"
+
+  # === 能源出海与电力设备/变压器出海 ===
+  - ts_code: "605117.SH"
+    name: "德业股份"
+    bucket: "energy_export"
+    role: "energy_storage_export"
+    sub_theme: "新兴市场光储逆变器出海"
+    tradable: true
+    note: "高毛利新兴市场户储/逆变器出海龙头"
+
+  - ts_code: "300274.SZ"
+    name: "阳光电源"
+    bucket: "energy_export"
+    role: "energy_storage_export"
+    sub_theme: "全球大储与光储出海龙头"
+    tradable: true
+    note: "全球大储+逆变器绝对龙头，AIDC配储逻辑"
+
+  - ts_code: "002028.SZ"
+    name: "思源电气"
+    bucket: "energy_export"
+    role: "grid_transformer_export"
+    sub_theme: "电力设备与变压器出海"
+    tradable: true
+    note: "国内电力设备与海外电网/变压器出海机构龙头"
+
+  - ts_code: "688676.SH"
+    name: "金盘科技"
+    bucket: "energy_export"
+    role: "aidc_transformer_export"
+    sub_theme: "AIDC干式变压器出海"
+    tradable: true
+    note: "北美数据中心与新能源干式变压器出海核心标的"
+
+  # === 商业航天 ===
+  - ts_code: "001270.SZ"
+    name: "铖昌科技"
+    bucket: "commercial_space"
+    role: "space_chip"
+    sub_theme: "商业航天相控阵T/R芯片"
+    tradable: true
+    note: "星载相控阵T/R芯片核心标的"
+
+  - ts_code: "600118.SH"
+    name: "中国卫星"
+    bucket: "commercial_space"
+    role: "space_platform"
+    sub_theme: "商业航天整星制造核心"
+    tradable: true
+    note: "补充标的：央企小卫星整星制造旗舰，与铖昌科技形成芯片+整星互补"
+
+  # === 创新药 ===
+  - ts_code: "603259.SH"
+    name: "药明康德"
+    bucket: "innovative_pharma"
+    role: "cxo_global"
+    sub_theme: "全球创新药CXO龙头"
+    tradable: true
+    note: "全球创新药研发外包绝对龙头，高现金流"
+
+  - ts_code: "688235.SH"
+    name: "百济神州"
+    bucket: "innovative_pharma"
+    role: "biotech_global"
+    sub_theme: "全球化创新药龙头"
+    tradable: true
+    note: "出海兑现最强的中国创新药龙头"
+
+  # === 国内消费与端侧核心成长 ===
+  - ts_code: "688169.SH"
+    name: "石头科技"
+    bucket: "consumer_growth"
+    role: "smart_hardware_global"
+    sub_theme: "智能硬件端侧消费出海"
+    tradable: true
+    note: "消费级机器人与全球品牌端侧核心成长标的"
+
+  - ts_code: "000333.SZ"
+    name: "美的集团"
+    bucket: "consumer_growth"
+    role: "core_consumer_dividend"
+    sub_theme: "国内消费+全球家电红利成长"
+    tradable: true
+    note: "家电消费+B端工业+高股息稳健核心资产"
+
+  # === 消费电子出海 ===
+  - ts_code: "002475.SZ"
+    name: "立讯精密"
+    bucket: "consumer_elec_export"
+    role: "consumer_elec_leader"
+    sub_theme: "端侧AI消费电子+汽车电子出海"
+    tradable: true
+    note: "果链与端侧AI硬件精密制造绝对龙头"
+
+  - ts_code: "002600.SZ"
+    name: "领益智造"
+    bucket: "consumer_elec_export"
+    role: "consumer_elec_parts"
+    sub_theme: "消费电子精密功能件+机器人结构件出海"
+    tradable: true
+    note: "消费电子出海与AI终端散热/结构件核心供应商"

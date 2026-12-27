@@ -1,0 +1,96 @@
+{
+  "batch_id": "B0001",
+  "desk": "trend",
+  "space": "trend_v0",
+  "seed": 42,
+  "candidates": [
+    {
+      "artifact_id": "trend_l16_s1_n3",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l16_s1_n3\\params.json",
+      "params": {
+        "lookback_weeks": 16,
+        "skip_weeks": 1,
+        "top_n": 3,
+        "cost_bps": 15
+      },
+      "index": 0
+    },
+    {
+      "artifact_id": "trend_l8_s1_n7",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l8_s1_n7\\params.json",
+      "params": {
+        "lookback_weeks": 8,
+        "skip_weeks": 1,
+        "top_n": 7,
+        "cost_bps": 15
+      },
+      "index": 1
+    },
+    {
+      "artifact_id": "trend_l24_s0_n3",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l24_s0_n3\\params.json",
+      "params": {
+        "lookback_weeks": 24,
+        "skip_weeks": 0,
+        "top_n": 3,
+        "cost_bps": 15
+      },
+      "index": 2
+    },
+    {
+      "artifact_id": "trend_l24_s1_n7",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l24_s1_n7\\params.json",
+      "params": {
+        "lookback_weeks": 24,
+        "skip_weeks": 1,
+        "top_n": 7,
+        "cost_bps": 15
+      },
+      "index": 3
+    },
+    {
+      "artifact_id": "trend_l16_s0_n5",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l16_s0_n5\\params.json",
+      "params": {
+        "lookback_weeks": 16,
+        "skip_weeks": 0,
+        "top_n": 5,
+        "cost_bps": 15
+      },
+      "index": 4
+    },
+    {
+      "artifact_id": "trend_l12_s1_n5",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l12_s1_n5\\params.json",
+      "params": {
+        "lookback_weeks": 12,
+        "skip_weeks": 1,
+        "top_n": 5,
+        "cost_bps": 15
+      },
+      "index": 5
+    },
+    {
+      "artifact_id": "trend_l16_s1_n7",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l16_s1_n7\\params.json",
+      "params": {
+        "lookback_weeks": 16,
+        "skip_weeks": 1,
+        "top_n": 7,
+        "cost_bps": 15
+      },
+      "index": 6
+    },
+    {
+      "artifact_id": "trend_l12_s1_n7",
+      "artifact_path": "methodology\\candidates\\B0001\\trend_l12_s1_n7\\params.json",
+      "params": {
+        "lookback_weeks": 12,
+        "skip_weeks": 1,
+        "top_n": 7,
+        "cost_bps": 15
+      },
+      "index": 7
+    }
+  ]
+}

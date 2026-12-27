@@ -1,0 +1,8 @@
+desk: trend
+base_artifact: v0
+grid:
+  lookback_weeks: [8, 12, 16, 24]
+  skip_weeks: [0, 1]
+  top_n: [3, 5, 7]
+fixed:
+  cost_bps: 15

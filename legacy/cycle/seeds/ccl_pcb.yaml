@@ -1,0 +1,243 @@
+# CCL/PCB 证据种子
+#
+# 规则：
+#   - 只记录“带来源、可核查”的观察；不确定的具体日期写“待核实”。
+#   - verification: 已确认 / 部分确认 / 待核实
+#   - direction: 利好景气 / 利空景气 / 中性（相对“供给紧张+涨价”逻辑）
+#   - signal 为分类器使用的机械信号桶，不随叙事变化。
+#
+# 说明：以下条目多为需要一手来源核实的线索，不是事实断言。
+
+- evidence_id: ccl-pcb-001
+  chain_id: ccl_pcb
+  node: 需求
+  indicator: demand_ai_server
+  statement: "AI服务器/加速卡2027年出货增速与订单能见度存在分歧（待核实）"
+  signal: 需求上行
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链交流（待补具体来源）
+  source_type: 调研
+  note: 需要ODM订单、GPU出货指引或云厂capex交叉验证
+
+- evidence_id: ccl-pcb-002
+  chain_id: ccl_pcb
+  node: 需求
+  indicator: demand_switch
+  statement: "800G向1.6T交换机升级，单机PCB价值量提升的斜率待核实"
+  signal: 需求上行
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链交流（待补具体来源）
+  source_type: 调研
+  note: 与交换机出货量、PCB层数/材料等级一起验证
+
+- evidence_id: ccl-pcb-003
+  chain_id: ccl_pcb
+  node: 需求
+  indicator: customer_qualification
+  statement: "国内CCL/PCB厂在GB系列新平台的认证与送样进展（待核实）"
+  signal: 需求上行
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链交流（待补具体来源）
+  source_type: 调研
+  note: 认证通过是订单前置条件，但需区分送样、小批量与量产
+
+- evidence_id: ccl-pcb-004
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: ccl_asp
+  statement: "高端CCL（M6/M7/M8）对AI料号提价的幅度与持续性（待核实）"
+  signal: 涨价
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链价格调研（待补具体来源）
+  source_type: 价格
+  note: 需区分料号结构升级与真实提价
+
+- evidence_id: ccl-pcb-005
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: ccl_price_hike
+  statement: "CCL厂提价函是否被大客户全额接受（待核实）"
+  signal: 涨价
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链交流（待补具体来源）
+  source_type: 调研
+  note: 报价函不等于落地，需客户确认或财报毛利率验证
+
+- evidence_id: ccl-pcb-006
+  chain_id: ccl_pcb
+  node: 上游材料
+  indicator: glass_fabric
+  statement: "低介电玻纤布供给紧张、交期拉长（待核实）"
+  signal: 供给紧张
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 上游紧缺是CCL涨价的必要条件之一
+
+- evidence_id: ccl-pcb-007
+  chain_id: ccl_pcb
+  node: 上游材料
+  indicator: ppo_resin
+  statement: "PPO/PCH树脂供应集中，AI料号存在抢货（待核实）"
+  signal: 供给紧张
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 关注扩产周期与国产替代进度
+
+- evidence_id: ccl-pcb-008
+  chain_id: ccl_pcb
+  node: 上游材料
+  indicator: copper_foil
+  statement: "HVLP铜箔加工费上调、交期拉长（待核实）"
+  signal: 供给紧张
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链价格调研（待补具体来源）
+  source_type: 价格
+  note: 只看铜价不够，需与CCL提价同步验证，避免成本推动误判为需求景气
+
+- evidence_id: ccl-pcb-009
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: ccl_utilization
+  statement: "头部CCL/PCB厂AI产线稼动率维持高位（待核实）"
+  signal: 供给紧张
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 稼动率高但价格不涨，可能是无效紧张
+
+- evidence_id: ccl-pcb-010
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: lead_time
+  statement: "高端CCL交期拉长、出现配额分配（待核实）"
+  signal: 供给紧张
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 交期与配额是最直观的供给紧张刻度
+
+- evidence_id: ccl-pcb-011
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: expansion_announce
+  statement: "生益/华正/南亚等公告扩产或环评、设备招标（待核实具体项目与时间）"
+  signal: 扩产公告
+  direction: 中性
+  verification: 待核实
+  observed_at: 待核实
+  source: 公司公告/环评公示（待补具体来源）
+  source_type: 公告
+  note: 扩产既是需求确认，也是未来供给增量，需跟踪投产时间
+
+- evidence_id: ccl-pcb-012
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: competitor_expansion
+  statement: "二线CCL厂商扩产与客户认证进度慢于需求（待核实）"
+  signal: 对手扩产受约束
+  direction: 利好景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 供给纪律是加速期持续性的关键
+
+- evidence_id: ccl-pcb-013
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: expansion_online
+  statement: "部分CCL新产能开始投产或爬坡（待核实）"
+  signal: 新产能投产
+  direction: 利空景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 公司公告/产业链调研（待补具体来源）
+  source_type: 公告
+  note: 投产节奏与良率决定供给释放速度
+
+- evidence_id: ccl-pcb-014
+  chain_id: ccl_pcb
+  node: 需求
+  indicator: order_cut
+  statement: "AI服务器/交换机订单出现砍单或推迟拉货的传闻（待核实）"
+  signal: 供给缓和
+  direction: 利空景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链交流（待补具体来源）
+  source_type: 调研
+  note: 单条传闻不足以判定反转，需要订单与库存交叉验证
+
+- evidence_id: ccl-pcb-015
+  chain_id: ccl_pcb
+  node: PCB
+  indicator: inventory_days
+  statement: "PCB/CCL渠道库存天数回升（待核实）"
+  signal: 供给缓和
+  direction: 利空景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链调研（待补具体来源）
+  source_type: 调研
+  note: 库存是供需结果的滞后确认，不适合单独作为领先信号
+
+- evidence_id: ccl-pcb-016
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: ccl_asp
+  statement: "部分普通CCL料号价格环比走平或回落（待核实）"
+  signal: 供给缓和
+  direction: 利空景气
+  verification: 待核实
+  observed_at: 待核实
+  source: 产业链价格调研（待补具体来源）
+  source_type: 价格
+  note: 需区分普通料号与高端AI料号，避免用低端价格否定高端景气
+
+- evidence_id: ccl-pcb-017
+  chain_id: ccl_pcb
+  node: CCL
+  indicator: competitor_expansion
+  statement: "高端CCL（M6/M7/M8）全球供给集中在少数厂商，国内厂商仍在追赶"
+  signal: 对手扩产受约束
+  direction: 利好景气
+  verification: 部分确认
+  observed_at: 结构性事实（时点待核实）
+  source: 行业公开资料（具体来源待补）
+  source_type: 公开资料
+  note: 结构性格局不等于当前供需紧张，仍需价格与交期验证
+
+- evidence_id: ccl-pcb-018
+  chain_id: ccl_pcb
+  node: 需求
+  indicator: demand_ai_server
+  statement: "AI服务器与800G交换机是高速CCL/高多层PCB的主要增量需求"
+  signal: 需求上行
+  direction: 利好景气
+  verification: 部分确认
+  observed_at: 结构性事实（时点待核实）
+  source: 行业公开资料（具体来源待补）
+  source_type: 公开资料
+  note: 结构性需求成立，但当前订单强度仍需一手数据验证

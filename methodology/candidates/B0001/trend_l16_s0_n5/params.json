@@ -1,0 +1,6 @@
+{
+  "cost_bps": 15,
+  "lookback_weeks": 16,
+  "skip_weeks": 0,
+  "top_n": 5
+}

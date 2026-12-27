@@ -28,9 +28,17 @@ Thumbs.db
 .ipynb_checkpoints/
 *.ipynb_checkpoints
 
+# Python test cache
+.pytest_cache/
+
 # DuckDB database (large binary, regeneratable from scripts)
 data/trading_god.duckdb
 *.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+
+# Local artifacts / IDE captures
+.screenshots/
 
 # Environment secrets
 .env

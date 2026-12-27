@@ -1,0 +1,120 @@
+roles:
+  - name: data_steward
+    desk: shared
+    title: 数据管家
+    skill: shared-data-steward
+    outputs: [DataQualityMemo]
+    tools: [data.audit]
+    human_gate: false
+  - name: evidence_verifier
+    desk: shared
+    title: 证据核查
+    skill: shared-evidence-verifier
+    outputs: [VerificationMemo]
+    tools: [evidence.query, document.query]
+    human_gate: false
+  - name: performance_attribution
+    desk: shared
+    title: 独立绩效归因
+    skill: performance-attribution
+    outputs: [Scorecard]
+    tools: [experiment.query, metrics, dataset.catalog]
+    human_gate: false
+  - name: shared_macro_regime
+    desk: shared
+    title: 共享宏观状态
+    skill: shared-macro-regime
+    outputs: [MacroRegimeMemo]
+    tools: [macro.query, market.query]
+    human_gate: false
+  - name: red_team
+    desk: shared
+    title: 反方研究
+    skill: shared-red-team
+    outputs: [RedTeamMemo]
+    tools: [evidence.query, experiment.query, memo.query]
+    human_gate: false
+  - name: trend_pm
+    desk: trend
+    title: 趋势交易台经理
+    skill: trend-manager
+    outputs: [TrendDeskMemo]
+    tools: [experiment.latest, methodology.champion, risk.limits]
+    human_gate: true
+  - name: trend_market_regime
+    desk: trend
+    title: 趋势市场状态
+    skill: trend-market-regime
+    outputs: [RegimeMemo]
+    tools: [market.query, industry.query, macro.query]
+    human_gate: false
+  - name: trend_relative_strength
+    desk: trend
+    title: 趋势相对强度
+    skill: trend-relative-strength
+    outputs: [RelativeStrengthMemo]
+    tools: [market.query, industry.query, valuation.query]
+    human_gate: false
+  - name: trend_flow_positioning
+    desk: trend
+    title: 资金与拥挤度
+    skill: trend-flow-positioning
+    outputs: [FlowMemo]
+    tools: [market.query, valuation.query, evidence.query]
+    human_gate: false
+  - name: trend_setup_trigger
+    desk: trend
+    title: 交易触发与风险
+    skill: trend-setup-trigger
+    outputs: [SetupMemo]
+    tools: [market.query, valuation.query, risk.limits]
+    human_gate: true
+  - name: growth_pm
+    desk: growth
+    title: 景气成长台经理
+    skill: growth-manager
+    outputs: [GrowthDeskMemo]
+    tools: [evidence.query, chain.query, experiment.latest, risk.limits]
+    human_gate: true
+  - name: growth_chain_cartographer
+    desk: growth
+    title: 产业链图谱
+    skill: growth-chain-cartographer
+    outputs: [ChainGraphMemo]
+    tools: [chain.query, evidence.query, security.query]
+    human_gate: false
+  - name: growth_demand_scout
+    desk: growth
+    title: 需求先行侦察
+    skill: growth-demand-scout
+    outputs: [DemandMemo]
+    tools: [chain.query, evidence.query, market.query]
+    human_gate: false
+  - name: growth_supply_scout
+    desk: growth
+    title: 供给扩产侦察
+    skill: growth-supply-scout
+    outputs: [SupplyMemo]
+    tools: [chain.query, evidence.query, fundamentals.query]
+    human_gate: false
+  - name: growth_price_margin
+    desk: growth
+    title: 价格与毛利
+    skill: growth-price-margin
+    outputs: [PriceMarginMemo]
+    tools: [fundamentals.query, evidence.query, valuation.query]
+    human_gate: false
+  - name: growth_expectations
+    desk: growth
+    title: 预期与拥挤度
+    skill: growth-expectations
+    outputs: [ExpectationsMemo]
+    tools: [consensus.query, valuation.query, evidence.query]
+    human_gate: false
+  - name: cio
+    desk: front_office
+    title: CIO / 投委会（人）
+    skill: null
+    outputs: [CapitalAllocationDecision]
+    tools: []
+    human_gate: true
