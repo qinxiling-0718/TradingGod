@@ -16,11 +16,11 @@
 uv sync
 uv run pytest -q
 
-# 初始化 18 张规范 PIT 表与数据审计
+# 初始化 20 张规范 PIT 表与数据审计
 uv run tg data init
 uv run tg data audit
 
-# 拉取核准核心池（全 31 申万一级行业 + 8 指数 + 含复权 ETF + 角色个股 + 两融 + 利率）
+# 拉取核准核心池（全 31 申万一级行业 + 8 指数 + 含复权 ETF + 角色个股 + 两融 + 利率 + 市场估值 + 宽基 ETF 份额）
 uv run tg data ingest --dataset industry_price_daily
 uv run tg data ingest --dataset index_daily_bar --start 2014-01-01
 uv run tg data ingest --dataset etf_bar --start 2014-01-01
@@ -29,8 +29,9 @@ uv run tg data ingest --dataset adj_factor --universe core --start 2015-01-01
 uv run tg data ingest --dataset margin_daily --start 2015-01-01
 uv run tg data ingest --dataset macro_rate_daily --start 2015-01-01
 uv run tg data ingest --dataset market_valuation_daily
+uv run tg data ingest --dataset etf_share_daily --start 2023-10-01
 
-# 查看每日第一核心看板（四因子大周期仪表盘 + 双核底座比例）并运行 core/v2 零偏差评估
+# 查看每日第一核心看板（五维大周期温度计：四因子 + 第五维平准基金份额/成交量指纹 + 双核底座比例）
 uv run tg eval dashboard
 uv run tg eval run --desk core --artifact v2
 uv run tg eval regime
@@ -61,5 +62,5 @@ legacy/                 第一代历史代码（只读归档，严禁被 tg 导�
 
 - 所有 L1 表统一携带 `event_time`、`knowledge_time`、`source`、`quality_flag`、`ingest_run_id`、`schema_version`。
 - 公开查询 API 强制传入 `as_of`，严格过滤 `knowledge_time <= as_of AND event_time <= as_of`。
-- 财报以 `ann_date` 为可见时间；两融数据以 `trade_date + 1d 08:30` 为可见时间（契合交易所次晨披露节奏与 09:00 早盘推送）。
+- 财报以 `ann_date` 为可见时间；两融数据与官方交易所宽基 ETF 份额（`etf_share_daily`，自动剔除 T0/T+1 份额拆合）以 `trade_date + 1d 08:30` 为可见时间（契合交易所次晨披露节奏与 09:00 早盘推送）。
 - ETF 价格结合单位净值与日增长率重构总收益复权因子（`adj_factor` / `adj_close`），消除红利类 ETF 除息跳空失真。

@@ -22,6 +22,7 @@ import pandas as pd
 from tg.api.industry import get_industry_prices
 from tg.api.market import (
     get_etf_bars,
+    get_etf_share_daily,
     get_index_bars,
     get_macro_rates,
     get_margin_daily,
@@ -837,6 +838,389 @@ def load_four_factor_history(
     return full.loc[pd.Timestamp(start) : pd.Timestamp(end)]
 
 
+NT_BROAD_GROUPS: tuple[str, ...] = (
+    "HS300", "SZ50", "CSI500", "CSI1000", "A500", "ChiNext", "STAR"
+)
+NT_CORE_VALUE_ETFS: tuple[str, ...] = (
+    "510300.SH", "510310.SH", "510330.SH", "159919.SZ", "510050.SH"
+)
+NT_VOLUME_FLAGSHIP_ETFS: tuple[str, ...] = (
+    "510300.SH", "510310.SH", "510330.SH", "159919.SZ",
+    "510050.SH", "510500.SH", "512100.SH", "588000.SH", "159915.SZ",
+)
+
+# ── Bilingual Enum Glossaries (Single Source of Truth for CLI & Morning Briefs) ──
+REGIME_LABEL_GLOSSARY: dict[str, tuple[str, str]] = {
+    "BULL_EXPANSION": (
+        "右侧主升进攻期",
+        "多周期趋势共振且未触发顶部刹车，按风格切换进攻主线。",
+    ),
+    "SELECTIVE": (
+        "结构震荡分化期",
+        "趋势居中无极值，维持中等仓位、严选低拥挤度筹码主线。",
+    ),
+    "CLIMAX_BRAKE": (
+        "尖峰过热刹车期",
+        "天量拥挤且内部宽度塌陷(S_brake>=0.30)，强制压降A股仓位并清零杠杆。",
+    ),
+    "HIGH_ODDS_BOTTOM": (
+        "高赔率左侧磨底期",
+        "估值/缩量/回撤赔率极高但右侧趋势未立，以红利/沪深300防守底仓等待扳机。",
+    ),
+    "BEAR_DEFENSE": (
+        "弱势熊市防守期",
+        "趋势破位且左侧赔率尚不极致，压低A股风险敞口，闲置资金切往纳指/黄金或现金。",
+    ),
+}
+
+MARGIN_GATE_GLOSSARY: dict[str, tuple[str, str]] = {
+    "ALLOWED_STOCK_ALPHA": (
+        "【绿灯】仅允许高确定性个股Alpha战术融资",
+        "大周期顺风且无过热刹车；仅限合规个股卫星层，宽基ETF依然严格1.0x禁融。",
+    ),
+    "FORBIDDEN": (
+        "【红灯】严禁融资（严格1.00x无杠杆）",
+        "当前不在高确定性主升顺风窗口，禁止任何两融仓位。",
+    ),
+    "FORBIDDEN_NT_COOLING": (
+        "【深红警报】国家队强降温撤退，强制锁死融资",
+        "平准基金20日净赎回<=-800亿，一票否决所有融资并立即清零杠杆！",
+    ),
+}
+
+NT_PHASE_GLOSSARY: dict[str, tuple[str, str]] = {
+    "NT_SOLO_FLOOR": (
+        "平准基金孤军焊地板",
+        "宽基大幅净申购但两融未止血：长期政策底已现、跟着买很难大亏，但短线防高开低走，严禁急躁加杠杆。",
+    ),
+    "NT_HANDOFF_IGNITION": (
+        "平准基金交接棒点火",
+        "前期托底充分且两融5D/20D同步转增、右侧趋势抬头：第二棒增量资金正式接力。",
+    ),
+    "NT_COOLING_EXIT": (
+        "平准基金强降温大撤退",
+        "宽基20日巨额净赎回(<=-800亿)，强降温派发顶警报，强制锁死融资！",
+    ),
+    "NT_DISTRIBUTING_INTO_RALLY": (
+        "平准基金借反弹逢高减仓",
+        "宽基20日净赎回(<=-300亿)且指数上涨，国家队逢高派发筹码，警惕高位接盘风险。",
+    ),
+    "NT_VOLUME_SUPPORT_PROXY": (
+        "成交量指纹疑似托底（份额缺失备用通道）",
+        "份额未披露，但下跌日宽基ETF成交量脉冲异常放大(>=1.5x)，疑似平准基金盘面托底。",
+    ),
+    "NT_NEUTRAL": (
+        "平准基金常态观望",
+        "宽基申赎与成交量处于常态区间，无明显单向政策干预。",
+    ),
+}
+
+
+def compute_national_team_frame(
+    etf_share_df: pd.DataFrame,
+    hs300_close: pd.Series,
+    *,
+    mkt_amount_yi: Optional[pd.Series] = None,
+    sse_margin_yi: Optional[pd.Series] = None,
+    fallback_etf_amt_yi: Optional[pd.Series] = None,
+) -> pd.DataFrame:
+    """Compute the 5th Macro Dimension: National Team Stabilization Fund Thermometer.
+
+    Combines TWO independent channels so monitoring survives even if official daily
+    ETF share disclosures are ever delayed or restricted:
+      Channel A: Official SSE/SZSE split-adjusted broad ETF net creation/redemption (亿元)
+                 and split-invariant HS300/SZ50 flagship share watermark (% of peak).
+      Channel B: Flagship broad-ETF turnover pulse (5D vs 60D median, down-day volume
+                 pulse, and share of total A-share market turnover).
+    """
+    hs = hs300_close.dropna().sort_index()
+    if hs.empty:
+        return pd.DataFrame()
+    cal = hs.index
+    hs_ret = hs.pct_change()
+    hs_20d_ret = hs / hs.shift(20) - 1.0
+
+    has_shares = etf_share_df is not None and not etf_share_df.empty
+    if has_shares:
+        sh = etf_share_df.copy()
+        sh["trade_date"] = pd.to_datetime(sh["trade_date"])
+        sh["net_flow_yi"] = pd.to_numeric(sh["net_flow_cny"], errors="coerce").fillna(0.0) / 1e8
+        sh["aum_yi"] = pd.to_numeric(sh["aum_cny"], errors="coerce").fillna(0.0) / 1e8
+        sh["amt_yi"] = pd.to_numeric(sh["amount"], errors="coerce").fillna(0.0) / 1e8
+
+        grp_flow = (
+            sh[sh["etf_group"].isin(NT_BROAD_GROUPS)]
+            .pivot_table(index="trade_date", columns="etf_group", values="net_flow_yi", aggfunc="sum")
+            .reindex(cal)
+            .fillna(0.0)
+        )
+        broad_daily = grp_flow.sum(axis=1)
+        hs300_daily = grp_flow["HS300"] if "HS300" in grp_flow.columns else pd.Series(0.0, index=cal)
+        star_daily = grp_flow["STAR"] if "STAR" in grp_flow.columns else pd.Series(0.0, index=cal)
+        cyb_daily = grp_flow["ChiNext"] if "ChiNext" in grp_flow.columns else pd.Series(0.0, index=cal)
+
+        # Split-invariant flagship inventory watermark: Flagship AUM / HS300 index level
+        core_aum = (
+            sh[sh["ts_code"].isin(NT_CORE_VALUE_ETFS)]
+            .groupby("trade_date")["aum_yi"]
+            .sum()
+            .reindex(cal)
+            .ffill()
+        )
+        core_units = core_aum / hs.replace(0, np.nan)
+        watermark = core_units / core_units.expanding(min_periods=20).max().replace(0, np.nan)
+
+        # Flagship turnover (亿元)
+        flag_amt = (
+            sh[sh["ts_code"].isin(NT_VOLUME_FLAGSHIP_ETFS)]
+            .groupby("trade_date")["amt_yi"]
+            .sum()
+            .reindex(cal)
+        )
+        if fallback_etf_amt_yi is not None and not fallback_etf_amt_yi.empty:
+            fb = fallback_etf_amt_yi.reindex(cal)
+            flag_amt = flag_amt.where(flag_amt > 0, fb)
+        share_source = "official_exchange_shares"
+    else:
+        broad_daily = pd.Series(np.nan, index=cal)
+        hs300_daily = pd.Series(np.nan, index=cal)
+        star_daily = pd.Series(np.nan, index=cal)
+        cyb_daily = pd.Series(np.nan, index=cal)
+        watermark = pd.Series(np.nan, index=cal)
+        flag_amt = (
+            fallback_etf_amt_yi.reindex(cal)
+            if fallback_etf_amt_yi is not None and not fallback_etf_amt_yi.empty
+            else pd.Series(np.nan, index=cal)
+        )
+        share_source = "volume_proxy_fallback"
+
+    broad_5d = broad_daily.rolling(5, min_periods=1).sum() if has_shares else broad_daily
+    broad_20d = broad_daily.rolling(20, min_periods=5).sum() if has_shares else broad_daily
+    broad_60d = broad_daily.rolling(60, min_periods=10).sum() if has_shares else broad_daily
+    hs300_20d = hs300_daily.rolling(20, min_periods=5).sum() if has_shares else hs300_daily
+    star_20d = star_daily.rolling(20, min_periods=5).sum() if has_shares else star_daily
+    cyb_20d = cyb_daily.rolling(20, min_periods=5).sum() if has_shares else cyb_daily
+
+    # Channel B: Volume/Turnover fingerprint (works even without share disclosure)
+    amt_med60 = flag_amt.rolling(60, min_periods=15).median().replace(0, np.nan)
+    daily_vol_pulse = flag_amt / amt_med60
+    vol_pulse_5d = daily_vol_pulse.rolling(5, min_periods=1).mean()
+    # Down-day volume pulse: average flagship ETF volume ratio on HS300 down days (ret < -0.3%)
+    down_pulse_raw = daily_vol_pulse.where(hs_ret < -0.003)
+    down_day_vol_pulse_20d = down_pulse_raw.rolling(20, min_periods=1).mean()
+
+    if mkt_amount_yi is not None and not mkt_amount_yi.empty:
+        ma = mkt_amount_yi.reindex(cal).replace(0, np.nan)
+        etf_mkt_share_pct = (flag_amt / ma * 100.0).rolling(5, min_periods=1).mean()
+    else:
+        etf_mkt_share_pct = pd.Series(np.nan, index=cal)
+
+    if sse_margin_yi is not None and not sse_margin_yi.empty:
+        mg = sse_margin_yi.reindex(cal).ffill()
+        mgn_5d = mg.diff(5)
+        mgn_20d = mg.diff(20)
+    else:
+        mgn_5d = pd.Series(np.nan, index=cal)
+        mgn_20d = pd.Series(np.nan, index=cal)
+
+    out = pd.DataFrame(
+        {
+            "broad_daily_yi": broad_daily,
+            "broad_5d_yi": broad_5d,
+            "broad_20d_yi": broad_20d,
+            "broad_60d_yi": broad_60d,
+            "hs300_20d_yi": hs300_20d,
+            "star_20d_yi": star_20d,
+            "chinext_20d_yi": cyb_20d,
+            "flagship_watermark": watermark,
+            "flagship_amt_yi": flag_amt,
+            "vol_pulse_5d": vol_pulse_5d,
+            "down_day_vol_pulse_20d": down_day_vol_pulse_20d,
+            "etf_mkt_share_pct": etf_mkt_share_pct,
+            "sse_margin_5d_yi": mgn_5d,
+            "sse_margin_20d_yi": mgn_20d,
+            "hs300_20d_ret": hs_20d_ret,
+            "share_source": share_source,
+        },
+        index=cal,
+    )
+    return out
+
+
+def load_national_team_snapshot(
+    store: DuckDBStore,
+    as_of: AsOf,
+    *,
+    s_trend: Optional[float] = None,
+) -> dict:
+    """Load PIT National Team 5th-dimension snapshot as of ``as_of``."""
+    end_d = as_of.value
+    fetch_start = str(date(2023, 10, 1))
+    fetch_end = str(end_d)
+
+    idx_df = get_index_bars(
+        as_of, store, index_codes=["000300.SH"], start=fetch_start, end=fetch_end
+    )
+    if idx_df.empty:
+        return {"status": "data_gap", "nt_phase": "NT_NEUTRAL", "nt_cooling_alert": False}
+    idx_df = idx_df.copy()
+    idx_df["trade_date"] = pd.to_datetime(idx_df["trade_date"])
+    hs300 = (
+        idx_df.drop_duplicates("trade_date", keep="last")
+        .sort_values("trade_date")
+        .set_index("trade_date")["close"]
+    )
+
+    etf_share_df = pd.DataFrame()
+    if store.table_exists("etf_share_daily"):
+        etf_share_df = get_etf_share_daily(
+            as_of, store, start=fetch_start, end=fetch_end
+        )
+
+    # Fallback ETF turnover from etf_bar if etf_share_daily is absent or missing recent days
+    fb_amt: Optional[pd.Series] = None
+    if store.table_exists("etf_bar"):
+        eb = get_etf_bars(
+            as_of, store, ts_codes=list(NT_VOLUME_FLAGSHIP_ETFS), start=fetch_start, end=fetch_end
+        )
+        if not eb.empty:
+            eb = eb.copy()
+            eb["trade_date"] = pd.to_datetime(eb["trade_date"])
+            eb["amt_yi"] = pd.to_numeric(eb["amount"], errors="coerce").fillna(0.0) / 1e8
+            fb_amt = eb.groupby("trade_date")["amt_yi"].sum().sort_index()
+
+    mkt_amt: Optional[pd.Series] = None
+    if store.table_exists("industry_price_daily"):
+        ind_df = get_industry_prices(
+            as_of, store, sectors=list(SW_L1_SECTOR_CODES), start=fetch_start, end=fetch_end
+        )
+        if not ind_df.empty:
+            ind_df = ind_df.copy()
+            ind_df["trade_date"] = pd.to_datetime(ind_df["trade_date"])
+            # industry_price_daily amount is already in 亿元
+            mkt_amt = ind_df.groupby("trade_date")["amount"].sum().sort_index()
+
+    sse_mgn: Optional[pd.Series] = None
+    if store.table_exists("margin_daily"):
+        m_df = get_margin_daily(
+            as_of, store, exchange="SSE", start=fetch_start, end=fetch_end
+        )
+        if not m_df.empty:
+            m_df = m_df.copy()
+            m_df["trade_date"] = pd.to_datetime(m_df["trade_date"])
+            sse_mgn = (
+                m_df.drop_duplicates("trade_date", keep="last")
+                .sort_values("trade_date")
+                .set_index("trade_date")["margin_balance"]
+                / 1e8
+            )
+
+    # Check if share data is stale (> 10 trading days behind hs300) -> degrade to volume proxy!
+    share_stale = False
+    if not etf_share_df.empty:
+        last_sh = pd.to_datetime(etf_share_df["trade_date"]).max()
+        last_hs = hs300.index[-1]
+        if (last_hs - last_sh).days > 14:
+            share_stale = True
+            etf_share_df = pd.DataFrame()
+
+    frame = compute_national_team_frame(
+        etf_share_df,
+        hs300,
+        mkt_amount_yi=mkt_amt,
+        sse_margin_yi=sse_mgn,
+        fallback_etf_amt_yi=fb_amt,
+    )
+    if frame.empty:
+        return {"status": "data_gap", "nt_phase": "NT_NEUTRAL", "nt_cooling_alert": False}
+
+    # Align to latest date that has share data (or latest hs300 date in fallback mode)
+    if not etf_share_df.empty:
+        last_valid_dt = pd.to_datetime(etf_share_df["trade_date"]).max()
+        if last_valid_dt in frame.index:
+            row = frame.loc[last_valid_dt]
+            sig_dt = last_valid_dt
+        else:
+            row = frame.iloc[-1]
+            sig_dt = frame.index[-1]
+    else:
+        row = frame.iloc[-1]
+        sig_dt = frame.index[-1]
+
+    b20 = None if pd.isna(row["broad_20d_yi"]) else float(row["broad_20d_yi"])
+    b60 = None if pd.isna(row["broad_60d_yi"]) else float(row["broad_60d_yi"])
+    m5 = None if pd.isna(row["sse_margin_5d_yi"]) else float(row["sse_margin_5d_yi"])
+    m20 = None if pd.isna(row["sse_margin_20d_yi"]) else float(row["sse_margin_20d_yi"])
+    h20 = None if pd.isna(row["hs300_20d_ret"]) else float(row["hs300_20d_ret"])
+    dvp = None if pd.isna(row["down_day_vol_pulse_20d"]) else float(row["down_day_vol_pulse_20d"])
+
+    cooling_alert = bool(b20 is not None and b20 <= -800.0)
+    if cooling_alert:
+        phase = "NT_COOLING_EXIT"
+        note = "国家队20日巨额净赎回(<=-800亿)，强降温派发顶警报，强制锁死融资!"
+    elif b20 is not None and b20 <= -300.0 and h20 is not None and h20 > 0.03:
+        phase = "NT_DISTRIBUTING_INTO_RALLY"
+        note = "国家队借反弹逢高减仓，严防高位获利盘/杠杆盘接棒风险。"
+    elif (
+        b60 is not None
+        and b60 >= 500.0
+        and m5 is not None
+        and m5 > 0.0
+        and m20 is not None
+        and m20 > 0.0
+        and s_trend is not None
+        and s_trend >= 0.45
+    ):
+        phase = "NT_HANDOFF_IGNITION"
+        note = "平准基金完成托底并向两融/增量资金交接棒，右侧点火确认。"
+    elif (b20 is not None and b20 >= 300.0) or (b60 is not None and b60 >= 1000.0):
+        phase = "NT_SOLO_FLOOR"
+        note = "平准基金孤军焊地板：长期赔率高/难大亏，但两融未止血，短线防高开低走、严禁急躁加杠杆。"
+    elif b20 is None and dvp is not None and dvp >= 1.5:
+        phase = "NT_VOLUME_SUPPORT_PROXY"
+        note = "份额未披露，但下跌日宽基ETF成交量脉冲异常放大，疑似平准基金盘面托底。"
+    else:
+        phase = "NT_NEUTRAL"
+        note = "宽基申赎与成交量处于常态区间。"
+
+    nt_cn, nt_desc = NT_PHASE_GLOSSARY.get(phase, (phase, note))
+
+    def _f(v, nd: int = 1) -> Optional[float]:
+        return None if pd.isna(v) else round(float(v), nd)
+
+    return {
+        "status": "ok",
+        "signal_date": str(sig_dt.date()),
+        "share_source": "volume_proxy_fallback" if share_stale else str(row["share_source"]),
+        "nt_phase": phase,
+        "nt_phase_cn": nt_cn,
+        "nt_phase_desc": nt_desc,
+        "nt_cooling_alert": cooling_alert,
+        "note": nt_desc,
+        "flows_yi": {
+            "broad_5d": _f(row["broad_5d_yi"], 1),
+            "broad_20d": _f(row["broad_20d_yi"], 1),
+            "broad_60d": _f(row["broad_60d_yi"], 1),
+            "hs300_20d": _f(row["hs300_20d_yi"], 1),
+            "star_20d": _f(row["star_20d_yi"], 1),
+            "chinext_20d": _f(row["chinext_20d_yi"], 1),
+        },
+        "flagship_watermark_pct": _f(row["flagship_watermark"] * 100.0, 1)
+        if pd.notna(row["flagship_watermark"])
+        else None,
+        "volume_proxy": {
+            "flagship_amt_yi": _f(row["flagship_amt_yi"], 1),
+            "vol_pulse_5d": _f(row["vol_pulse_5d"], 2),
+            "down_day_vol_pulse_20d": _f(row["down_day_vol_pulse_20d"], 2),
+            "etf_mkt_share_pct": _f(row["etf_mkt_share_pct"], 2),
+        },
+        "second_baton_margin_yi": {
+            "sse_margin_5d": _f(row["sse_margin_5d_yi"], 1),
+            "sse_margin_20d": _f(row["sse_margin_20d_yi"], 1),
+        },
+    }
+
+
 def latest_four_factor_dashboard(
     store: DuckDBStore,
     as_of: AsOf,
@@ -900,12 +1284,27 @@ def latest_four_factor_dashboard(
     g_total = round(sum(x["weight"] for x in g_alloc), 4)
     cash_total = round(max(0.0, 1.0 - a_total - g_total), 4)
 
+    s_trend_val = _f(row["S_trend"])
+    nt_snap = load_national_team_snapshot(store, as_of, s_trend=s_trend_val)
+    regime_label = str(row["regime_label"])
+    margin_gate = str(row["margin_gate"])
+    if nt_snap.get("nt_cooling_alert"):
+        margin_gate = "FORBIDDEN_NT_COOLING"
+
+    regime_cn, regime_desc = REGIME_LABEL_GLOSSARY.get(regime_label, (regime_label, ""))
+    margin_gate_cn, margin_gate_desc = MARGIN_GATE_GLOSSARY.get(margin_gate, (margin_gate, ""))
+
     return {
         "as_of": str(as_of),
         "signal_date": str(dt.date()),
         "status": "ok",
-        "regime_label": str(row["regime_label"]),
-        "margin_gate": str(row["margin_gate"]),
+        "regime_label": regime_label,
+        "regime_cn": regime_cn,
+        "regime_desc": regime_desc,
+        "margin_gate": margin_gate,
+        "margin_gate_cn": margin_gate_cn,
+        "margin_gate_desc": margin_gate_desc,
+        "national_team": nt_snap,
         "factors": {
             "S_trend": _f(row["S_trend"]),
             "s_hs_trend": _f(row["s_hs_trend"]),

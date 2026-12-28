@@ -791,6 +791,121 @@ def normalize_consensus(
     )
 
 
+NATIONAL_TEAM_ETF_GROUPS: dict[str, str] = {
+    # HS300 Big-4
+    "510300": "HS300", "510310": "HS300", "510330": "HS300", "159919": "HS300",
+    # SSE50
+    "510050": "SZ50", "510710": "SZ50",
+    # CSI500
+    "510500": "CSI500", "510510": "CSI500", "159922": "CSI500",
+    # CSI1000 / 2000
+    "512100": "CSI1000", "159845": "CSI1000", "560010": "CSI1000", "563300": "CSI1000",
+    # CSI A500 major vehicles
+    "512050": "A500", "159338": "A500", "560530": "A500", "159339": "A500",
+    "512060": "A500", "159353": "A500", "563360": "A500", "159351": "A500",
+    "512090": "A500", "159336": "A500",
+    # ChiNext
+    "159915": "ChiNext", "159949": "ChiNext", "159952": "ChiNext", "159977": "ChiNext",
+    # STAR50 / STAR100
+    "588000": "STAR", "588080": "STAR", "588050": "STAR", "588090": "STAR",
+    "588800": "STAR", "588030": "STAR", "588120": "STAR",
+    # Dividend defense anchors
+    "510880": "DIVIDEND", "512890": "DIVIDEND",
+}
+
+
+def normalize_etf_share_daily(
+    raw_shares: pd.DataFrame,
+    prices: Optional[pd.DataFrame],
+    run_id: str,
+) -> pd.DataFrame:
+    """Normalize SSE/SZSE daily ETF shares and compute split-neutralized net flow (CNY).
+
+    Conservative PIT rule: knowledge_time = trade_date + 1 day 08:30 so
+    exchange share disclosures never leak into same-day close decisions.
+    """
+    if raw_shares is None or raw_shares.empty:
+        return pd.DataFrame()
+
+    df = raw_shares.copy()
+    df["code"] = df["code"].astype(str).str.extract(r"(\d{6})")[0]
+    df["trade_date"] = pd.to_datetime(df["trade_date"], errors="coerce").dt.date
+    df["shares"] = pd.to_numeric(df["shares"], errors="coerce")
+    df = df.dropna(subset=["code", "trade_date", "shares"])
+    if df.empty:
+        return pd.DataFrame()
+
+    df = (
+        df.drop_duplicates(subset=["code", "trade_date"], keep="last")
+        .sort_values(["code", "trade_date"])
+        .reset_index(drop=True)
+    )
+    df["etf_group"] = df["code"].map(lambda c: NATIONAL_TEAM_ETF_GROUPS.get(c, "OTHER"))
+    df["ts_code"] = df["code"].map(
+        lambda c: f"{c}.SH" if c.startswith(("5", "6")) else f"{c}.SZ"
+    )
+
+    if prices is not None and not prices.empty:
+        px = prices.copy()
+        px["code"] = px["code"].astype(str).str.extract(r"(\d{6})")[0]
+        px["trade_date"] = pd.to_datetime(px["trade_date"], errors="coerce").dt.date
+        px["close"] = pd.to_numeric(px["close"], errors="coerce")
+        px["volume"] = pd.to_numeric(px.get("volume"), errors="coerce")
+        px = px.drop_duplicates(subset=["code", "trade_date"], keep="last")
+        df = df.merge(px[["code", "trade_date", "close", "volume"]], on=["code", "trade_date"], how="left")
+    else:
+        df["close"] = float("nan")
+        df["volume"] = float("nan")
+
+    df = df.sort_values(["code", "trade_date"]).reset_index(drop=True)
+    df["close"] = df.groupby("code")["close"].ffill().bfill()
+    prev_shares = df.groupby("code")["shares"].shift(1)
+    d_shares = df["shares"] - prev_shares
+    pct_sh = d_shares / prev_shares.replace(0, float("nan"))
+
+    # Neutralize T0 or T+1 ETF share splits / reverse-split consolidations
+    prev_close = df.groupby("code")["close"].shift(1)
+    next_close = df.groupby("code")["close"].shift(-1)
+    sh_ratio = df["shares"] / prev_shares.replace(0, float("nan"))
+    pr_t0 = df["close"] / prev_close.replace(0, float("nan"))
+    pr_t1 = next_close / df["close"].replace(0, float("nan"))
+    pr_2d = next_close / prev_close.replace(0, float("nan"))
+    is_split = (pct_sh.abs() > 0.35) & (
+        ((pr_t0 * sh_ratio - 1.0).abs() < 0.15)
+        | ((pr_t1 * sh_ratio - 1.0).abs() < 0.15)
+        | ((pr_2d * sh_ratio - 1.0).abs() < 0.15)
+    )
+    d_shares = d_shares.where(~is_split, 0.0).fillna(0.0)
+
+    df["net_flow_cny"] = d_shares * df["close"]
+    df["aum_cny"] = df["shares"] * df["close"]
+    df["amount"] = df["volume"] * df["close"]
+
+    out = df[
+        [
+            "ts_code",
+            "name",
+            "etf_group",
+            "trade_date",
+            "shares",
+            "close",
+            "volume",
+            "amount",
+            "net_flow_cny",
+            "aum_cny",
+        ]
+    ].copy()
+    dates = pd.to_datetime(out["trade_date"])
+    return attach_meta(
+        out,
+        event_time=dates,
+        knowledge_time=dates + pd.Timedelta(days=1, hours=8, minutes=30),
+        source="akshare:exchange_etf_scale",
+        quality="ok",
+        run_id=run_id,
+    )
+
+
 class AKShareSource:
     name = "akshare"
 
@@ -1078,6 +1193,124 @@ class AKShareSource:
         except Exception as exc:  # noqa: BLE001
             print(f"  [akshare] stock_market_pe_lg(创业板) failed: {str(exc)[:100]}")
         return normalize_market_valuation(alla_df, hs300_df, cyb_df, run_id)
+
+    def fetch_etf_share_daily(
+        self,
+        start: str,
+        end: str,
+        trade_dates: Optional[list[date]] = None,
+    ) -> pd.DataFrame:
+        """Fetch official SSE & SZSE daily ETF shares for the National Team flagship basket."""
+        import concurrent.futures as cf
+        from datetime import timedelta
+        import akshare as ak
+
+        run_id = new_run_id("akshare-etf-share")
+        start_d = date.fromisoformat(start)
+        end_d = date.fromisoformat(end)
+        # Include 5 calendar days before start so diff() computes accurate net_flow on start_d
+        fetch_start_d = start_d - timedelta(days=7)
+        target_codes = set(NATIONAL_TEAM_ETF_GROUPS.keys())
+
+        # 1. SZSE range fetch (chunked by calendar month)
+        sz_chunks = []
+        cur = fetch_start_d
+        while cur <= end_d:
+            nxt_month = (
+                date(cur.year + 1, 1, 1)
+                if cur.month == 12
+                else date(cur.year, cur.month + 1, 1)
+            )
+            nxt = min(nxt_month - timedelta(days=1), end_d)
+            for attempt in range(3):
+                try:
+                    df = ak.fund_scale_daily_szse(
+                        start_date=cur.strftime("%Y%m%d"),
+                        end_date=nxt.strftime("%Y%m%d"),
+                        symbol="ETF",
+                    )
+                    if df is not None and not df.empty:
+                        sub = df.rename(
+                            columns={
+                                "日期": "trade_date",
+                                "基金代码": "code",
+                                "基金简称": "name",
+                                "基金份额": "shares",
+                            }
+                        )
+                        sub["code"] = sub["code"].astype(str).str.zfill(6)
+                        sub = sub[sub["code"].isin(target_codes)]
+                        if not sub.empty:
+                            sz_chunks.append(sub[["trade_date", "code", "name", "shares"]])
+                    break
+                except Exception:  # noqa: BLE001
+                    time.sleep(0.5 * (attempt + 1))
+            cur = nxt + timedelta(days=1)
+
+        # 2. SSE per-day fetch (parallel 6 workers)
+        if trade_dates is None:
+            sse_dates = [
+                fetch_start_d + timedelta(days=i)
+                for i in range((end_d - fetch_start_d).days + 1)
+                if (fetch_start_d + timedelta(days=i)).weekday() < 5
+            ]
+        else:
+            sse_dates = [d for d in trade_dates if fetch_start_d <= d <= end_d]
+
+        def _one_sse(d: date) -> Optional[pd.DataFrame]:
+            ds = d.strftime("%Y%m%d")
+            for attempt in range(3):
+                try:
+                    df = ak.fund_etf_scale_sse(date=ds)
+                    if df is not None and not df.empty:
+                        sub = df[["基金代码", "基金简称", "基金份额"]].copy()
+                        sub.columns = ["code", "name", "shares"]
+                        sub["code"] = sub["code"].astype(str).str.zfill(6)
+                        sub = sub[sub["code"].isin(target_codes)]
+                        if not sub.empty:
+                            sub["trade_date"] = d
+                            return sub[["trade_date", "code", "name", "shares"]]
+                    return None
+                except Exception:  # noqa: BLE001
+                    time.sleep(0.4 * (attempt + 1))
+            return None
+
+        sh_chunks = []
+        with cf.ThreadPoolExecutor(max_workers=6) as ex:
+            for res in ex.map(_one_sse, sse_dates):
+                if res is not None:
+                    sh_chunks.append(res)
+
+        all_shares = [c for c in (*sh_chunks, *sz_chunks) if not c.empty]
+        if not all_shares:
+            return pd.DataFrame()
+        raw_shares = pd.concat(all_shares, ignore_index=True)
+
+        # 3. Fetch daily close & volume for flagship ETFs (Sina)
+        px_chunks = []
+        for code in sorted(target_codes):
+            prefix = "sh" if code.startswith(("5", "6")) else "sz"
+            try:
+                pdf = ak.fund_etf_hist_sina(symbol=f"{prefix}{code}")
+                if pdf is not None and not pdf.empty:
+                    pdf = pdf[["date", "close", "volume"]].copy()
+                    pdf["trade_date"] = pd.to_datetime(pdf["date"]).dt.date
+                    pdf = pdf[
+                        (pdf["trade_date"] >= fetch_start_d)
+                        & (pdf["trade_date"] <= end_d)
+                    ]
+                    if not pdf.empty:
+                        pdf["code"] = code
+                        px_chunks.append(pdf[["trade_date", "code", "close", "volume"]])
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.1)
+
+        prices = pd.concat(px_chunks, ignore_index=True) if px_chunks else pd.DataFrame()
+        norm = normalize_etf_share_daily(raw_shares, prices, run_id)
+        if norm.empty:
+            return norm
+        return norm[norm["trade_date"] >= start_d].reset_index(drop=True)
 
     def fetch_consensus(
         self, ts_codes: list[str], snapshot_date: Optional[date] = None

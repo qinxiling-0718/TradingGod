@@ -36,6 +36,7 @@ AKSHARE_DATASETS = {
     "margin_daily",
     "macro_rate_daily",
     "market_valuation_daily",
+    "etf_share_daily",
 }
 
 INDEX_CODES = [
@@ -226,6 +227,18 @@ def ingest_dataset(
         if dataset == "market_valuation_daily":
             frame = src.fetch_market_valuation()
             return {dataset: _write(store, dataset, frame, dry_run)}
+        if dataset == "etf_share_daily":
+            tdates = None
+            if store.table_exists("index_daily_bar"):
+                tdf = store.query(
+                    f"SELECT DISTINCT trade_date FROM index_daily_bar "
+                    f"WHERE trade_date >= DATE '{start}' - INTERVAL 10 DAY "
+                    f"AND trade_date <= DATE '{end}' ORDER BY trade_date"
+                )
+                if not tdf.empty:
+                    tdates = [pd.Timestamp(x).date() for x in tdf["trade_date"]]
+            frame = src.fetch_etf_share_daily(start, end, trade_dates=tdates)
+            return {dataset: _write(store, dataset, frame, dry_run)}
 
         codes = selected_codes
         if dataset == "equity_bar":
@@ -272,6 +285,18 @@ def ingest_dataset(
             return {dataset: _write(store, dataset, frame, dry_run)}
         if dataset == "market_valuation_daily":
             frame = src.fetch_market_valuation()
+            return {dataset: _write(store, dataset, frame, dry_run)}
+        if dataset == "etf_share_daily":
+            tdates = None
+            if store.table_exists("index_daily_bar"):
+                tdf = store.query(
+                    f"SELECT DISTINCT trade_date FROM index_daily_bar "
+                    f"WHERE trade_date >= DATE '{start}' - INTERVAL 10 DAY "
+                    f"AND trade_date <= DATE '{end}' ORDER BY trade_date"
+                )
+                if not tdf.empty:
+                    tdates = [pd.Timestamp(x).date() for x in tdf["trade_date"]]
+            frame = src.fetch_etf_share_daily(start, end, trade_dates=tdates)
             return {dataset: _write(store, dataset, frame, dry_run)}
         if dataset == "adj_factor":
             frame = src.fetch_adj_factor(selected_codes, start, end)
@@ -321,6 +346,7 @@ def ingest_all(
         ("margin_daily", "akshare", "2015-01-01"),
         ("macro_rate_daily", "akshare", "2015-01-01"),
         ("market_valuation_daily", "akshare", "2005-01-01"),
+        ("etf_share_daily", "akshare", "2023-10-01"),
         ("equity_valuation_daily", "akshare", start),
         ("corporate_action", "akshare", start),
         ("industry_valuation_daily", "akshare", "2026-05-01"),

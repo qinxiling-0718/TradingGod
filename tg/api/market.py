@@ -272,3 +272,33 @@ def get_market_valuation(
         + " ORDER BY trade_date, index_code"
     )
     return store.query(sql)
+
+
+def get_etf_share_daily(
+    as_of: AsOfLike,
+    store: DuckDBStore,
+    *,
+    ts_codes: Optional[Sequence[str]] = None,
+    etf_groups: Optional[Sequence[str]] = None,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+) -> pd.DataFrame:
+    where = [asof_predicate(as_of)]
+    if ts_codes:
+        quoted = ", ".join("'" + code.replace("'", "''") + "'" for code in ts_codes)
+        where.append(f"ts_code IN ({quoted})")
+    if etf_groups:
+        quoted_g = ", ".join("'" + g.replace("'", "''") + "'" for g in etf_groups)
+        where.append(f"etf_group IN ({quoted_g})")
+    if start:
+        where.append(f"trade_date >= DATE '{start}'")
+    if end:
+        where.append(f"trade_date <= DATE '{end}'")
+    sql = (
+        "SELECT ts_code, name, etf_group, trade_date, shares, close, "
+        "volume, amount, net_flow_cny, aum_cny, quality_flag "
+        "FROM etf_share_daily WHERE "
+        + " AND ".join(where)
+        + " ORDER BY trade_date, ts_code"
+    )
+    return store.query(sql)
