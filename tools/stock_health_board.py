@@ -407,27 +407,33 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
         r20 = s_r.tail(20)
         v20 = s_v.tail(20)
         up_dn20 = float((v20[r20 > 0].sum() - v20[r20 < 0].sum()) / max(1e-9, v20.sum()))
-        vol_peak_max = float(s_v.tail(250).max())
-        vol_clear = float(s_v.tail(5).mean() / vol_peak_max) if vol_peak_max > 0 else np.nan
-        vr_5v60 = float(s_v.tail(5).mean() / max(1e-9, s_v.tail(60).mean()))
+        v250 = s_v.tail(250)
+        v5_mean = float(s_v.tail(5).mean())
+        vol_peak_max = float(v250.max())
+        vol_clear = float(v5_mean / vol_peak_max) if vol_peak_max > 0 else np.nan
+        vol_med250 = float(v250.median())
+        vol_vs_med250 = float(v5_mean / vol_med250) if vol_med250 > 0 else np.nan
+        vol_pct_250 = float((v250 <= v5_mean).mean() * 100.0) if len(v250) >= 20 else np.nan
+        amt_5d_yi = float((s_raw.tail(5) * s_v.tail(5)).mean() / 1e8) if s_raw.tail(5).notna().all() else np.nan
+        vr_5v60 = float(v5_mean / max(1e-9, s_v.tail(60).mean()))
 
-        # Upgrade 4: Washout Dry-Up Progress Bar (crucial for Tier-2 bottom readiness!)
-        if pd.isna(vol_clear):
+        # Upgrade 4 (v2.1 outlier-proof): 250D volume percentile & median ratio (immune to single-day thematic spikes!)
+        if pd.isna(vol_pct_250) or pd.isna(vol_vs_med250):
             washout_stage = "数据不足"
-        elif vol_clear < 0.25:
-            washout_stage = "✅已缩干(<0.25)"
-        elif vol_clear < 0.40:
-            washout_stage = "⏳缩量中(0.25-0.4)"
+        elif vol_pct_250 < 15.0 and vol_vs_med250 < 0.60:
+            washout_stage = "✅真缩干(<15%分位)"
+        elif vol_pct_250 < 35.0 and vol_vs_med250 < 0.90:
+            washout_stage = "⏳缩量中(15-35%)"
         else:
-            washout_stage = "❌未缩干(>=0.40)"
+            washout_stage = "❌仍活跃(>=35%分位)"
 
-        # Death zones & Crowding / Dullness Flags
+        # Death zones & Crowding / Dullness Flags (using outlier-proof vol_pct_250!)
         chip_flags = []
-        if pd.notna(vol_clear) and vol_clear > 0.70 and up_dn20 < 0:
+        if pd.notna(vol_pct_250) and vol_pct_250 >= 85.0 and up_dn20 < 0:
             chip_flags.append("天量滞涨禁区")
-        elif pd.notna(vol_clear) and vol_clear >= 0.70:
+        elif pd.notna(vol_pct_250) and vol_pct_250 >= 85.0:
             chip_flags.append("量能偏热防拥挤")
-        if pd.notna(trap250) and trap250 > 85 and pd.notna(vol_clear) and vol_clear > 0.45:
+        if pd.notna(trap250) and trap250 > 85 and pd.notna(vol_pct_250) and vol_pct_250 >= 45.0:
             chip_flags.append("重套未缩量禁区")
         if vs_avwap60 >= 22.0:
             chip_flags.append("偏离过高防追高")
@@ -445,8 +451,8 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
                 chip_flags.append("筹码极干净")
             elif above_ma250 and vs_avwap60 > 0:
                 chip_flags.append("成本线上方")
-            elif pd.notna(vol_clear) and vol_clear < 0.25:
-                chip_flags.append("深水极致缩量")
+            elif pd.notna(vol_pct_250) and vol_pct_250 < 15.0:
+                chip_flags.append("深水真地量")
             else:
                 chip_flags.append("成本线下方承压")
 
@@ -546,10 +552,10 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
         elif strong_fund and (not above_ma250 or vs_avwap60 <= 0) and beta_grade in ("高危β压崩", "中度β逆风"):
             tier = "2_真需求被β错杀(右侧反攻首选)"
             tier_icon = "🟡 二梯队"
-            if vol_clear is not None and pd.notna(vol_clear) and vol_clear < 0.25:
-                action = "已缩干浮筹！等五维温度计交接棒一响，列第一梯队反攻弹药"
+            if pd.notna(vol_pct_250) and vol_pct_250 < 15.0 and pd.notna(vol_vs_med250) and vol_vs_med250 < 0.60:
+                action = "已真缩干浮筹(250D分位<15%)！等五维温度计交接棒一响重点盯盘"
             else:
-                action = "严禁左侧接飞刀！浮筹尚未缩干，先等缩量出清+大周期翻多"
+                action = "严禁左侧接飞刀！浮筹仍在活跃换手，先等真缩量+大周期翻多"
         elif weak_fund and (not above_ma250):
             tier = "5_基本面失速/毛利压缩+破位"
             tier_icon = "⚫ 五梯队"
@@ -586,6 +592,9 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
             "vs成本60%": round(vs_avwap60, 1),
             "60D套牢%": round(trap60, 0) if pd.notna(trap60) else np.nan,
             "Up/Dn20": round(up_dn20, 2),
+            "250D量分位%": round(vol_pct_250, 1) if pd.notna(vol_pct_250) else np.nan,
+            "量/中位": round(vol_vs_med250, 2) if pd.notna(vol_vs_med250) else np.nan,
+            "5日均额(亿)": round(amt_5d_yi, 1) if pd.notna(amt_5d_yi) else np.nan,
             "量/年峰": round(vol_clear, 2) if pd.notna(vol_clear) else np.nan,
             "出清进度": washout_stage,
             "筹码诊断": "/".join(chip_flags),
@@ -600,7 +609,7 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
         })
 
     df_out = pd.DataFrame(rows).sort_values(
-        ["tier_sort", "量/年峰", "60D套牢%"], ascending=[True, True, True]
+        ["tier_sort", "250D量分位%", "60D套牢%"], ascending=[True, True, True]
     ).reset_index(drop=True)
     meta = {
         "as_of": str(as_of),
@@ -660,11 +669,11 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
 
     # Section 3: Key Radar Highlights (Upgrades 2, 3, 4)
     high_crowd = df[df["5Y分位%"] >= 95.0]
-    t2_dry = df[(df["tier_sort"] == 2) & (df["量/年峰"] < 0.25)]
-    t2_wait = df[(df["tier_sort"] == 2) & (df["量/年峰"] >= 0.25)]
+    t2_dry = df[(df["tier_sort"] == 2) & (df["出清进度"].str.startswith("✅"))]
+    t2_wait = df[(df["tier_sort"] == 2) & (~df["出清进度"].str.startswith("✅"))]
     gm_warn = df[df["需求与毛利评级"].isin(["毛利压缩警戒", "高增但二阶失速", "基本面承压", "主营下滑/非经常驱动"])]
 
-    lines.append("## 三、三大实战雷达（拥挤高位预警 / 二梯队出清进度 / 基本面排雷）")
+    lines.append("## 三、三大实战雷达（拥挤高位预警 / 去极值二梯队出清进度 / 基本面排雷）")
     lines.append("")
     lines.append(f"1. **🚨 5 年极限高位防补跌预警（`5Y分位 >= 95%`，共 {len(high_crowd)} 只）**：筹码虽干净但拥挤度已达 5 年天花板，**切忌此刻追高单只避险股**，防守优先用分散 `红利ETF + 现金`——")
     for _, r in high_crowd.iterrows():
@@ -673,18 +682,18 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
         )
     lines.append("")
 
-    lines.append(f"2. **🎯 二梯队（真需求被 β 错杀）出清进度条（共 {len(t2_dry) + len(t2_wait)} 只，按最先缩干干柴排序）**：")
+    lines.append(f"2. **🎯 二梯队（真需求被 β 错杀）去极值出清进度（免疫单日妖股尖峰污染，共 {len(t2_dry) + len(t2_wait)} 只）**：")
     if len(t2_dry):
-        lines.append("   - **✅ 已进入干柴区（`量/年峰 < 0.25`，一旦五维温度计交接棒优先盯盘）**：")
+        lines.append("   - **✅ 已真缩干（`250D量分位 < 15%` 且 `量/中位数 < 0.60x`，一旦五维温度计交接棒优先盯盘）**：")
         for _, r in t2_dry.iterrows():
             lines.append(
-                f"     - **{r['名称']}**：量/年峰 **`{r['量/年峰']:.2f}`** ｜ 年线=`{r['年线']}`，vs成本 `{r['vs成本60%']:+.1f}%` ｜ {r['需求与毛利评级']}（营收 `{r['营收YoY%']:+.1f}%`，毛利 `{r['毛利率4季轨迹']}`）"
+                f"     - **{r['名称']}**：250D量分位 **`{r['250D量分位%']:.1f}%`** (`{r['量/中位']:.2f}x` 中位, 日均 `{r['5日均额(亿)']:.1f}亿`) ｜ 年线=`{r['年线']}`，vs成本 `{r['vs成本60%']:+.1f}%` ｜ {r['需求与毛利评级']}"
             )
     if len(t2_wait):
-        lines.append("   - **⏳/❌ 浮筹仍在出清中（`量/年峰 >= 0.25`，严禁左侧抢跑）**：")
+        lines.append("   - **⏳/❌ 浮筹仍在活跃博弈（严禁左侧接飞刀！）**：")
         for _, r in t2_wait.iterrows():
             lines.append(
-                f"     - **{r['名称']}**：{r['出清进度']} (`{r['量/年峰']:.2f}`) ｜ 套牢 `{r['60D套牢%']:.0f}%`，同源集群=`{r['集群ID']}` ｜ {r['需求与毛利评级']}（营收 `{r['营收YoY%']:+.1f}%`，毛利 `{r['毛利率4季轨迹']}`）"
+                f"     - **{r['名称']}**：{r['出清进度']} (`分位{r['250D量分位%']:.1f}%` / `{r['量/中位']:.2f}x` 中位 / 日均 `{r['5日均额(亿)']:.1f}亿`) ｜ 套牢 `{r['60D套牢%']:.0f}%`，同源集群=`{r['集群ID']}` ｜ {r['需求与毛利评级']}"
             )
     lines.append("")
 
@@ -700,7 +709,7 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
     lines.append("")
     lines.append("### 表 A：PCA 同源 β 集群 + 5 年位置分位 + 筹码出清体检")
     lines.append("")
-    lines.append("| 梯队 | 名称 (代码) | 原价 | 5Y分位 / 距1Y底 / 距1Y顶 | 静态行业 → 60D真实归因(相关) | PCA同源β集群 | β评级 | 年线 / vs成本60 / 60D套牢 | 量/峰 & 出清进度 | 筹码与位置诊断 |")
+    lines.append("| 梯队 | 名称 (代码) | 原价 | 5Y分位 / 距1Y底 / 距1Y顶 | 静态行业 → 60D真实归因(相关) | PCA同源β集群 | β评级 | 年线 / vs成本60 / 60D套牢 | 250D量分位 / 量中位 / 日均额 & 出清 | 筹码与位置诊断 |")
     lines.append("| :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: | :--- |")
     for _, r in df.iterrows():
         lines.append(
@@ -708,7 +717,7 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
             f"`{r['5Y分位%']:.0f}%` / `{r['距1Y底+%']:+.0f}%` / `{r['距1Y顶%']:+.0f}%` | "
             f"{r['静态行业']} → {r['动态60D归因板块']}(`{r['板块相关']}`) | {r['PCA同源β集群']} | **{r['β传染评级']}** | "
             f"{r['年线']} / `{r['vs成本60%']:+.1f}%` / `{r['60D套牢%']:.0f}%` | "
-            f"`{r['量/年峰']:.2f}` {r['出清进度']} | {r['筹码诊断']} |"
+            f"`{r['250D量分位%']:.0f}%` / `{r['量/中位']:.2f}x` / `{r['5日均额(亿)']:.0f}亿` {r['出清进度']} | {r['筹码诊断']} |"
         )
     lines.append("")
 
@@ -746,8 +755,8 @@ def main():
         print(f"大周期: {m.get('regime_cn')} | 两融: {m.get('margin_gate_cn')} | 平准基金: {nt.get('nt_phase_cn')}")
     print(f"PCA 风险集中度: PC1={pca.get('pc1_pct')}% | 前3因子合计={pca.get('pc3_cum_pct')}% | 同源集群数={len(pca.get('clusters', []))}")
     show_cols = [
-        "梯队", "名称", "5Y分位%", "距1Y底+%", "距1Y顶%", "集群ID", "动态60D归因板块",
-        "β传染评级", "年线", "vs成本60%", "60D套牢%", "出清进度", "需求与毛利评级",
+        "梯队", "名称", "5Y分位%", "距1Y顶%", "集群ID",
+        "β传染评级", "年线", "vs成本60%", "60D套牢%", "250D量分位%", "量/中位", "5日均额(亿)", "出清进度", "需求与毛利评级",
     ]
     pd.set_option("display.max_columns", 30)
     pd.set_option("display.width", 220)

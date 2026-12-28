@@ -70,9 +70,16 @@ def test_live_core33_health_board_v2_invariants():
     assert jiuan["tier_sort"] != 1
     assert jiuan["需求与毛利评级"] == "主营下滑/非经常驱动"
 
-    # Upgrade 4: Washout stage column populated for every stock
-    assert df["出清进度"].str.contains("缩干|缩量中|未缩干").all()
+    # Upgrade 4 (v2.1): Outlier-proof washout stage immune to single-day thematic spikes!
+    assert df["出清进度"].str.contains("真缩干|缩量中|仍活跃").all()
+    # 百济神州 had a single-day spike on 2026-08-07; outlier-proof percentile must NOT call it dry!
+    beigene = df[df["名称"] == "百济神州"].iloc[0]
+    assert not str(beigene["出清进度"]).startswith("✅")
+    # 中际旭创 still burning >100亿/day must be clearly flagged as active brawl
+    zj = df[df["名称"] == "中际旭创"].iloc[0]
+    assert zj["250D量分位%"] > 50.0
+    assert str(zj["出清进度"]).startswith("❌")
 
     md = render_markdown_report(meta, df)
     assert "PCA 隐含同源 β 集群透视" in md
-    assert "二梯队（真需求被 β 错杀）出清进度条" in md
+    assert "去极值出清进度" in md
