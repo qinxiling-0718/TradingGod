@@ -295,6 +295,21 @@ DATASETS: dict[str, DatasetSpec] = {
             _c("us_10y", "DOUBLE", unit="pct"),
         ),
     ),
+    "market_valuation_daily": DatasetSpec(
+        name="market_valuation_daily",
+        version=1,
+        pk=("index_code", "trade_date"),
+        freq="1d",
+        description="Market-wide and core-index historical PE anchors (ALL_A, 000300.SH, 399006.SZ) for PIT ERP & odds",
+        columns=(
+            _c("index_code", "VARCHAR", False),
+            _c("index_name", "VARCHAR"),
+            _c("trade_date", "DATE", False),
+            _c("pe_ttm", "DOUBLE"),
+            _c("pe_median", "DOUBLE"),
+            _c("pe_static", "DOUBLE"),
+        ),
+    ),
     "equity_valuation_daily": DatasetSpec(
         name="equity_valuation_daily",
         version=1,

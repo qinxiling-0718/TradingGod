@@ -3,76 +3,92 @@
 #   1. 人类负责选池与标注资产宏观角色（发挥基本面与业务识别优势）；
 #   2. 系统铁律负责市场状态/流动性择时、桶级集中度上限、反拥挤过滤与日频快出风控。
 
-version: 1
-updated_at: "2026-12-27"
+version: 2
+updated_at: "2026-12-28"
+
+# 双核复利底座核心宪政配额（v2.0 实证定锚）
+dual_core_policy:
+  a_share_principal_cap: 0.70     # A股大周期本金最高上限 70%（无杠杆底座）
+  global_anchor_cap: 0.75         # 黄金 + 纳指跨市场锚动态吸收闲置资金上限 75%
+  rebalance_deadband: 0.06        # 6% 组合漂移死区（压低换手至 ~2.5-3.0x/年）
+  allow_broad_etf_margin: false   # 严禁在宽基底座常态加融资
+  allow_stock_alpha_margin: true  # 仅允许在高确定性个股 Alpha 卫星层 + 四因子共振窗口战术加融
+  margin_deleverage_dd_fuse: 0.10 # 杠杆舱权益回撤 10% 一键清零融资保险丝
+
+# 状态级国内(A+港股)总仓位硬上限（红灯态坚决降敞口，防止资金从进攻桶溢流到其他A/港股继续失血）
+state_domestic_caps:
+  ignition: 0.70
+  normal: 0.70
+  crowded: 0.25
+  defense: 0.20
 
 # 桶级最大仓位上限（按市场状态控制，严禁再次出现单一高相关赛道 100% 裸奔）
 bucket_caps:
   a_offense_etf:
     ignition: 0.70
     normal: 0.50
-    crowded: 0.35
+    crowded: 0.15
     defense: 0.00
   tech_offense:
     ignition: 0.55
     normal: 0.40
-    crowded: 0.25
+    crowded: 0.10
     defense: 0.00
   a_core_etf:
     ignition: 0.40
     normal: 0.35
-    crowded: 0.20
+    crowded: 0.10
     defense: 0.00
   a_dividend_etf:
     ignition: 0.30
     normal: 0.40
-    crowded: 0.40
-    defense: 0.35
+    crowded: 0.25
+    defense: 0.20
   defensive_dividend:
     ignition: 0.30
     normal: 0.40
-    crowded: 0.40
-    defense: 0.35
+    crowded: 0.25
+    defense: 0.20
   energy_export:
     ignition: 0.30
     normal: 0.25
-    crowded: 0.15
+    crowded: 0.10
     defense: 0.00
   commercial_space:
     ignition: 0.20
     normal: 0.15
-    crowded: 0.10
+    crowded: 0.05
     defense: 0.00
   innovative_pharma:
     ignition: 0.25
     normal: 0.25
-    crowded: 0.20
-    defense: 0.15
+    crowded: 0.10
+    defense: 0.00
   consumer_growth:
     ignition: 0.25
     normal: 0.25
-    crowded: 0.20
-    defense: 0.15
+    crowded: 0.10
+    defense: 0.00
   consumer_elec_export:
     ignition: 0.25
     normal: 0.20
-    crowded: 0.15
+    crowded: 0.05
     defense: 0.00
   hk_offense_etf:
     ignition: 0.45
     normal: 0.35
-    crowded: 0.25
-    defense: 0.20
+    crowded: 0.10
+    defense: 0.00
   overseas_etf:
     ignition: 0.40
     normal: 0.45
     crowded: 0.45
-    defense: 0.50
+    defense: 0.45
   safe_gold_etf:
     ignition: 0.30
     normal: 0.40
     crowded: 0.45
-    defense: 0.50
+    defense: 0.45
 
 single_asset_caps:
   etf: 0.45
@@ -142,17 +158,17 @@ etfs:
     name: "恒生科技指数ETF"
     bucket: "hk_offense_etf"
     role: "hk_offense"
-    sub_theme: "港股科技弹性"
-    tradable: true
-    note: "港股高弹性科技，严控熊市假反弹追高"
+    sub_theme: "港股科技观察（非独立方向）"
+    tradable: false
+    note: "v2.0实证：年化-13.8%、回撤-62%、与创业板相关0.56，移出独立底座配额仅作观察"
 
   - ts_code: "513050.SH"
     name: "中概互联网ETF"
     bucket: "hk_offense_etf"
     role: "hk_platform_ai"
-    sub_theme: "消费平台+大模型应用"
-    tradable: true
-    note: "中国互联网平台+大模型应用载体，趋势偏厚重需耐心"
+    sub_theme: "中概平台观察（非独立方向）"
+    tradable: false
+    note: "v2.0实证：回撤-68.2%、与中国权益高度同源，移出独立底座配额仅作观察"
 
 # ── 2. 角色化核心个股池（按大类链路组织）─────────────────────────
 stocks:

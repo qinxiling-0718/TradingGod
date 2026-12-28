@@ -52,9 +52,27 @@ class AssetEntry(BaseModel):
         return code
 
 
+NON_DOMESTIC_BUCKETS: frozenset[str] = frozenset({"overseas_etf", "safe_gold_etf"})
+
+
+class DualCorePolicy(BaseModel):
+    a_share_principal_cap: float = Field(default=0.70, gt=0.0, le=1.0)
+    global_anchor_cap: float = Field(default=0.75, ge=0.0, le=1.0)
+    rebalance_deadband: float = Field(default=0.06, ge=0.0, le=0.5)
+    allow_broad_etf_margin: bool = False
+    allow_stock_alpha_margin: bool = True
+    margin_deleverage_dd_fuse: float = Field(default=0.10, gt=0.0, le=0.5)
+
+
 class UniverseConfig(BaseModel):
-    version: int = 1
+    version: int = 2
     updated_at: str = ""
+    dual_core_policy: DualCorePolicy = Field(default_factory=DualCorePolicy)
+    state_domestic_caps: BucketCap = Field(
+        default_factory=lambda: BucketCap(
+            ignition=0.70, normal=0.70, crowded=0.25, defense=0.20
+        )
+    )
     bucket_caps: dict[str, BucketCap]
     single_asset_caps: SingleAssetCaps = Field(default_factory=SingleAssetCaps)
     etfs: list[AssetEntry] = Field(default_factory=list)
@@ -102,6 +120,12 @@ class UniverseConfig(BaseModel):
         if bucket not in self.bucket_caps:
             raise KeyError(f"Unknown bucket: {bucket}")
         return self.bucket_caps[bucket].for_state(regime_state)
+
+    def domestic_cap(self, regime_state: str) -> float:
+        return self.state_domestic_caps.for_state(regime_state)
+
+    def is_domestic_equity(self, ts_code: str) -> bool:
+        return self.asset_map()[ts_code].bucket not in NON_DOMESTIC_BUCKETS
 
     def single_cap(self, ts_code: str, regime_state: str = "normal") -> float:
         entry = self.asset_map()[ts_code]

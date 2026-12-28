@@ -28,6 +28,12 @@ uv run tg data ingest --dataset equity_bar --universe core --start 2015-01-01
 uv run tg data ingest --dataset adj_factor --universe core --start 2015-01-01
 uv run tg data ingest --dataset margin_daily --start 2015-01-01
 uv run tg data ingest --dataset macro_rate_daily --start 2015-01-01
+uv run tg data ingest --dataset market_valuation_daily
+
+# 查看每日第一核心看板（四因子大周期仪表盘 + 双核底座比例）并运行 core/v2 零偏差评估
+uv run tg eval dashboard
+uv run tg eval run --desk core --artifact v2
+uv run tg eval regime
 
 uv run tg schedule due --date 2026-12-28
 ```

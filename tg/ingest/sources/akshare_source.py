@@ -649,6 +649,87 @@ def normalize_macro_rates(df: pd.DataFrame, run_id: str) -> pd.DataFrame:
     )
 
 
+def normalize_market_valuation(
+    alla_df: pd.DataFrame | None,
+    hs300_df: pd.DataFrame | None,
+    cyb_df: pd.DataFrame | None,
+    run_id: str,
+) -> pd.DataFrame:
+    """Normalize LeGuLeGu All-A, HS300, and ChiNext PE series into market_valuation_daily."""
+    frames: list[pd.DataFrame] = []
+
+    if alla_df is not None and not alla_df.empty:
+        f = alla_df.copy()
+        dcol = "date" if "date" in f.columns else f.columns[0]
+        dt = pd.to_datetime(f[dcol], errors="coerce")
+        f = f.assign(_dt=dt).dropna(subset=["_dt"]).drop_duplicates("_dt", keep="last").sort_values("_dt")
+        out = pd.DataFrame(
+            {
+                "index_code": "ALL_A",
+                "index_name": "全A市场",
+                "trade_date": f["_dt"].dt.date,
+                "pe_ttm": pd.to_numeric(f.get("averagePETTM"), errors="coerce"),
+                "pe_median": pd.to_numeric(f.get("middlePETTM"), errors="coerce"),
+                "pe_static": pd.to_numeric(f.get("middlePELYR"), errors="coerce"),
+            }
+        ).dropna(subset=["pe_median", "pe_ttm"], how="all")
+        if not out.empty:
+            frames.append(out)
+
+    if hs300_df is not None and not hs300_df.empty:
+        f = hs300_df.copy()
+        dcol = "日期" if "日期" in f.columns else f.columns[0]
+        dt = pd.to_datetime(f[dcol], errors="coerce")
+        f = f.assign(_dt=dt).dropna(subset=["_dt"]).drop_duplicates("_dt", keep="last").sort_values("_dt")
+        pe_ttm = pd.to_numeric(f.get("滚动市盈率"), errors="coerce")
+        pe_static = pd.to_numeric(f.get("静态市盈率"), errors="coerce")
+        pe_med = pd.to_numeric(f.get("滚动市盈率中位数", f.get("静态市盈率中位数")), errors="coerce")
+        out = pd.DataFrame(
+            {
+                "index_code": "000300.SH",
+                "index_name": "沪深300",
+                "trade_date": f["_dt"].dt.date,
+                "pe_ttm": pe_ttm.where(pe_ttm.notna(), pe_static),
+                "pe_median": pe_med,
+                "pe_static": pe_static,
+            }
+        ).dropna(subset=["pe_ttm", "pe_static"], how="all")
+        if not out.empty:
+            frames.append(out)
+
+    if cyb_df is not None and not cyb_df.empty:
+        f = cyb_df.copy()
+        dcol = "日期" if "日期" in f.columns else f.columns[0]
+        dt = pd.to_datetime(f[dcol], errors="coerce")
+        f = f.assign(_dt=dt).dropna(subset=["_dt"]).drop_duplicates("_dt", keep="last").sort_values("_dt")
+        pe_avg = pd.to_numeric(f.get("平均市盈率"), errors="coerce")
+        out = pd.DataFrame(
+            {
+                "index_code": "399006.SZ",
+                "index_name": "创业板",
+                "trade_date": f["_dt"].dt.date,
+                "pe_ttm": pe_avg,
+                "pe_median": pe_avg,
+                "pe_static": pe_avg,
+            }
+        ).dropna(subset=["pe_ttm"])
+        if not out.empty:
+            frames.append(out)
+
+    if not frames:
+        return pd.DataFrame()
+    combined = pd.concat(frames, ignore_index=True)
+    ev = pd.to_datetime(combined["trade_date"])
+    return attach_meta(
+        combined,
+        event_time=ev,
+        knowledge_time=ev + pd.Timedelta(hours=18),
+        source="akshare:legulegu_pe",
+        quality="ok",
+        run_id=run_id,
+    )
+
+
 def normalize_index_daily(
     df: pd.DataFrame, ts_code: str, run_id: str
 ) -> pd.DataFrame:
@@ -978,6 +1059,25 @@ class AKShareSource:
         run_id = new_run_id("akshare-rates")
         df = ak.bond_zh_us_rate(start_date=_compact(start))
         return normalize_macro_rates(df, run_id)
+
+    def fetch_market_valuation(self) -> pd.DataFrame:
+        import akshare as ak
+
+        run_id = new_run_id("akshare-mkt-val")
+        alla_df = hs300_df = cyb_df = None
+        try:
+            alla_df = ak.stock_a_ttm_lyr()
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [akshare] stock_a_ttm_lyr failed: {str(exc)[:100]}")
+        try:
+            hs300_df = ak.stock_index_pe_lg(symbol="沪深300")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [akshare] stock_index_pe_lg(沪深300) failed: {str(exc)[:100]}")
+        try:
+            cyb_df = ak.stock_market_pe_lg(symbol="创业板")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [akshare] stock_market_pe_lg(创业板) failed: {str(exc)[:100]}")
+        return normalize_market_valuation(alla_df, hs300_df, cyb_df, run_id)
 
     def fetch_consensus(
         self, ts_codes: list[str], snapshot_date: Optional[date] = None

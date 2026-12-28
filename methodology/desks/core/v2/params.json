@@ -1,0 +1,19 @@
+{
+  "strategy": "dual_core",
+  "a_share_principal_cap": 0.70,
+  "global_anchor_cap": 0.75,
+  "rebalance_deadband": 0.06,
+  "dividend_bear_threshold": 0.30,
+  "global_conv_lo": 0.35,
+  "global_conv_hi": 0.75,
+  "single_global_max": 0.45,
+  "vol_target": 0.0,
+  "trend_windows": [60, 120, 180, 250],
+  "style_windows": [60, 120, 180, 250],
+  "global_windows": [40, 80, 120, 200],
+  "odds_scale": 0.85,
+  "brake_power": 1.35,
+  "execution": "next_open",
+  "min_trade_weight": 0.02,
+  "cash_annual_rate": 0.018
+}

@@ -35,6 +35,7 @@ AKSHARE_DATASETS = {
     "equity_valuation_daily",
     "margin_daily",
     "macro_rate_daily",
+    "market_valuation_daily",
 }
 
 INDEX_CODES = [
@@ -222,6 +223,9 @@ def ingest_dataset(
         if dataset == "macro_rate_daily":
             frame = src.fetch_macro_rates(start)
             return {dataset: _write(store, dataset, frame, dry_run)}
+        if dataset == "market_valuation_daily":
+            frame = src.fetch_market_valuation()
+            return {dataset: _write(store, dataset, frame, dry_run)}
 
         codes = selected_codes
         if dataset == "equity_bar":
@@ -265,6 +269,9 @@ def ingest_dataset(
             return {dataset: _write(store, dataset, frame, dry_run)}
         if dataset == "macro_rate_daily":
             frame = src.fetch_macro_rates(start)
+            return {dataset: _write(store, dataset, frame, dry_run)}
+        if dataset == "market_valuation_daily":
+            frame = src.fetch_market_valuation()
             return {dataset: _write(store, dataset, frame, dry_run)}
         if dataset == "adj_factor":
             frame = src.fetch_adj_factor(selected_codes, start, end)
@@ -313,6 +320,7 @@ def ingest_all(
         ("adj_factor", "akshare", start),
         ("margin_daily", "akshare", "2015-01-01"),
         ("macro_rate_daily", "akshare", "2015-01-01"),
+        ("market_valuation_daily", "akshare", "2005-01-01"),
         ("equity_valuation_daily", "akshare", start),
         ("corporate_action", "akshare", start),
         ("industry_valuation_daily", "akshare", "2026-05-01"),

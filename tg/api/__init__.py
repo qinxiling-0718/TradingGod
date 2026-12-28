@@ -13,6 +13,7 @@ from tg.api.market import (
     get_index_bars,
     get_macro_rates,
     get_margin_daily,
+    get_market_valuation,
     get_trading_calendar,
 )
 
@@ -30,5 +31,6 @@ __all__ = [
     "get_industry_valuation",
     "get_macro_rates",
     "get_margin_daily",
+    "get_market_valuation",
     "get_trading_calendar",
 ]

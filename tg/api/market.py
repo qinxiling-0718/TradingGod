@@ -247,3 +247,28 @@ def get_macro_rates(
         + " ORDER BY trade_date"
     )
     return store.query(sql)
+
+
+def get_market_valuation(
+    as_of: AsOfLike,
+    store: DuckDBStore,
+    *,
+    index_codes: Optional[Sequence[str]] = None,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+) -> pd.DataFrame:
+    where = [asof_predicate(as_of)]
+    if index_codes:
+        quoted = ", ".join("'" + code.replace("'", "''") + "'" for code in index_codes)
+        where.append(f"index_code IN ({quoted})")
+    if start:
+        where.append(f"trade_date >= DATE '{start}'")
+    if end:
+        where.append(f"trade_date <= DATE '{end}'")
+    sql = (
+        "SELECT index_code, index_name, trade_date, pe_ttm, pe_median, pe_static, quality_flag "
+        "FROM market_valuation_daily WHERE "
+        + " AND ".join(where)
+        + " ORDER BY trade_date, index_code"
+    )
+    return store.query(sql)
