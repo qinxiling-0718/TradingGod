@@ -48,8 +48,10 @@ data/trading_god.duckdb
 # Tushare token (do NOT commit)
 TUSHARE_TOKEN
 
-# Data cache (regeneratable)
+# Data cache & generated daily/weekly briefings (regeneratable)
 data/cache/
+reports/daily/
+reports/weekly/
 
 # Temp files
 /tmp/

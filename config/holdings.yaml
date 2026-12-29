@@ -1,0 +1,31 @@
+# TradingGod — 当前真实持仓登记表（供周报自动逐笔体检：是否在持有阶段 / 减仓 / 离场）
+# 说明：
+#   - 这是纯声明式本地持仓台账，你每次手动挂单成交后更新即可，系统绝不自动下单。
+#   - sleeve 可选值：
+#       core_base     : 双核底座 ETF（红利ETF / 沪深300ETF / 纳指ETF / 黄金ETF）
+#       left_scout    : 左侧极轻侦察仓（单票宪法红线 <= 5%，设硬止损）
+#       right_offense : 右侧主升进攻仓（单票上限 <= 15%，严守破20日线/成本线风控）
+#       defensive     : 防守避险个股（单票上限 <= 20%，盯5Y高位拥挤）
+#   - 当前若为全现金观望，保持 positions: [] 即可；需要体检真实持仓时取消下方示例注释并填入真实成本与仓位。
+
+updated_at: "2026-12-29"
+cash_pct: 1.00
+
+positions: []
+  # 示例格式（填入真实持仓时取消注释）：
+  # - ts_code: "510880.SH"
+  #   name: "红利ETF"
+  #   sleeve: "core_base"
+  #   weight_pct: 0.30
+  #   avg_cost: 3.12
+  #   entry_date: "2026-11-15"
+  #   stop_loss_pct: -0.08
+  #   note: "底座防守底仓"
+  # - ts_code: "300054.SZ"
+  #   name: "鼎龙股份"
+  #   sleeve: "left_scout"
+  #   weight_pct: 0.04
+  #   avg_cost: 56.51
+  #   entry_date: "2026-12-29"
+  #   stop_loss_pct: -0.12
+  #   note: "左侧极轻侦察试探仓"
