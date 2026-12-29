@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import json
 from pathlib import Path
 
 from tg.kernel.asof import AsOf
@@ -128,6 +129,17 @@ def test_live_lean_daily_briefing_and_feishu_card_payload(tmp_path: Path):
     assert card["msg_type"] == "interactive"
     assert card["card"]["header"]["template"] in {"red", "orange", "green"}
     assert len(card["card"]["elements"]) >= 4
+    assert "`" not in json.dumps(card, ensure_ascii=False)
+
+    # Also verify populated overnight delta strips backticks cleanly for Feishu Card v1 markdown
+    rich_delta = {
+        "has_prev": True,
+        "prev_date": "2026-12-28",
+        "macro_changes": ["**全球尾险防线**：`警戒` → **`红灯`**"],
+        "stock_changes": ["- **鼎龙股份**：首次进入真缩干(`量分位 7.6%`)"],
+    }
+    card_delta = build_feishu_card(meta, df, res["tail_risk"], rich_delta)
+    assert "`" not in json.dumps(card_delta, ensure_ascii=False)
 
 
 def test_dotenv_loader_and_feishu_test_card(tmp_path: Path, monkeypatch):
@@ -139,3 +151,4 @@ def test_dotenv_loader_and_feishu_test_card(tmp_path: Path, monkeypatch):
     card = build_feishu_test_card()
     assert card["msg_type"] == "interactive"
     assert "TradingGod" in card["card"]["header"]["title"]["content"]
+    assert "`" not in json.dumps(card, ensure_ascii=False)

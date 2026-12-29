@@ -535,16 +535,20 @@ def build_feishu_card(
 
     macro_md = (
         f"**大周期**：{m.get('regime_cn', '未知')} ｜ **两融**：{m.get('margin_gate_cn', '未知')}\n"
-        f"**四维分**：趋势 `{f.get('S_trend', 0):.2f}` / 赔率 `{f.get('S_odds', 0):.2f}` / 刹车 `{f.get('S_brake', 0):.2f}` / 风格 `{f.get('S_style', 0):.2f}`\n"
-        f"**平准基金**：{nt.get('nt_phase_cn', '无')} (5D `{fl.get('broad_5d')}`亿 / 60D `{fl.get('broad_60d')}`亿 ｜ 两融5D `{mb.get('sse_margin_5d')}`亿)\n"
-        f"**全球尾险**：{tail_risk['alert_level']} (US10Y `{tail_risk['us_10y']}%` / 黄金1Y `{g.get('dd_1y_pct')}%` / 纳指1Y `{n.get('dd_1y_pct')}%`)\n"
-        f"**底座参考**：A股 `{alloc.get('a_share_total', 0):.0%}` ｜ 全球锚 `{alloc.get('global_anchor_total', 0):.0%}` ｜ 现金 `{alloc.get('cash', 0):.0%}`"
+        f"**四维分**：趋势 {f.get('S_trend', 0):.2f} / 赔率 {f.get('S_odds', 0):.2f} / 刹车 {f.get('S_brake', 0):.2f} / 风格 {f.get('S_style', 0):.2f}\n"
+        f"**平准基金**：{nt.get('nt_phase_cn', '无')} (5D {fl.get('broad_5d')}亿 / 60D {fl.get('broad_60d')}亿 ｜ 两融5D {mb.get('sse_margin_5d')}亿)\n"
+        f"**全球尾险**：{tail_risk['alert_level']} (US10Y {tail_risk['us_10y']}% / 黄金1Y {g.get('dd_1y_pct')}% / 纳指1Y {n.get('dd_1y_pct')}%)\n"
+        f"**底座参考**：A股 {alloc.get('a_share_total', 0):.0%} ｜ 全球锚 {alloc.get('global_anchor_total', 0):.0%} ｜ 现金 {alloc.get('cash', 0):.0%}"
     )
 
-    spot_lines = [
-        f"• **{r['名称']}**(`{r['风险归因桶'][:2]}`) 量分位 `{r['250D量分位%']:.0f}%` ｜ 近20日相对科创 `{r['20D超额科创%']:+.1f}%` ({r['独立定价声呐']}) ｜ PE `{r['扣非PE']:.0f}x`({r['赔率赌注']})"
-        for _, r in spotlight.iterrows()
-    ]
+    spot_lines = []
+    for _, r in spotlight.iterrows():
+        pe_s = f"{r['扣非PE']:.0f}x" if pd.notna(r["扣非PE"]) else "NA"
+        ex_s = f"{r['20D超额科创%']:+.1f}%" if pd.notna(r["20D超额科创%"]) else "NA"
+        spot_lines.append(
+            f"• **{r['名称']}**({r['风险归因桶'][:2]}) 量分位 {r['250D量分位%']:.0f}% ｜ "
+            f"近20日相对科创 {ex_s} ({r['独立定价声呐']}) ｜ PE {pe_s}({r['赔率赌注']})"
+        )
     spot_md = "\n".join(spot_lines) if spot_lines else "今日无满足条件的精选标，现金观望。"
     if not red_alerts.empty:
         spot_md += "\n🚨 **近20日脱钩跑输警报（相对科创50，非单日）**：" + "、".join(
@@ -553,8 +557,10 @@ def build_feishu_card(
 
     delta_lines = []
     if delta.get("has_prev"):
-        delta_lines.extend(delta.get("macro_changes") or [])
-        delta_lines.extend([x.lstrip("- ") for x in (delta.get("stock_changes") or [])[:6]])
+        delta_lines.extend(x.replace("`", "") for x in (delta.get("macro_changes") or []))
+        delta_lines.extend(
+            x.lstrip("- ").replace("`", "") for x in (delta.get("stock_changes") or [])[:6]
+        )
     delta_md = "\n".join(f"• {x}" for x in delta_lines) if delta_lines else "隔夜宏观灯与核心标的均无新增异动。"
 
     elements: list[dict[str, Any]] = [

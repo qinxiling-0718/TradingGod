@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+from tg.kernel.asof import AsOf
 from tg.kernel.store import DuckDBStore
-from tools.stock_health_board import FIN_CACHE_PATH
+from tools.stock_health_board import FIN_CACHE_PATH, build_health_board
 from tools.weekly_review import (
     HoldingEntry,
     build_weekly_feishu_card,
+    compute_weekly_recap,
     evaluate_holding_stage,
     load_holdings,
     run_weekly_review,
@@ -131,3 +134,20 @@ positions:
     # Ensure concrete price/volume triggers exist in orders
     first_order = res["plan"]["orders"][0]
     assert "AVWAP60" in first_order["精确触发条件"] or "MA20" in first_order["精确触发条件"] or "箱体" in first_order["精确触发条件"]
+
+    # Verify weekly Feishu cards contain zero literal backticks (both with positions and empty holdings)
+    as_of = AsOf.parse("2026-12-29")
+    meta, df = build_health_board(as_of, refresh_fin=False)
+    store = DuckDBStore()
+    try:
+        recap = compute_weekly_recap(store, as_of, df)
+    finally:
+        store.close()
+    card_with_pos = build_weekly_feishu_card(
+        meta, recap, res["tail_risk"], res["holding_audits"], res["plan"], report_path=Path(res["report_path"])
+    )
+    card_empty_pos = build_weekly_feishu_card(
+        meta, recap, res["tail_risk"], [], res["plan"], report_path=Path(res["report_path"])
+    )
+    assert "`" not in json.dumps(card_with_pos, ensure_ascii=False)
+    assert "`" not in json.dumps(card_empty_pos, ensure_ascii=False)

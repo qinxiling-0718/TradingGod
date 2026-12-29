@@ -665,26 +665,29 @@ def build_weekly_feishu_card(
     nt = m.get("national_team") or {}
     template = "red" if (tail_risk.get("alert_code") == "TAIL_RISK_RED" or nt.get("nt_cooling_alert")) else "blue"
 
-    bench_md = " ｜ ".join(f"{b['名称']} `{b['本周5D%']:+.1f}%`" for b in recap["benchmarks"][:6])
+    bench_md = " ｜ ".join(f"{b['名称']} {b['本周5D%']:+.1f}%" for b in recap["benchmarks"][:6])
     node_md = (
         f"**大周期**：{m.get('regime_cn')} ｜ **平准基金**：{nt.get('nt_phase_cn')}\n"
-        f"**全球尾险**：{tail_risk['alert_level']} (US10Y `{tail_risk['us_10y']}%` / 黄金1Y `{tail_risk.get('gold', {}).get('dd_1y_pct')}%`)\n"
+        f"**全球尾险**：{tail_risk['alert_level']} (US10Y {tail_risk['us_10y']}% / 黄金1Y {tail_risk.get('gold', {}).get('dd_1y_pct')}%)\n"
         f"**本周宽基**：{bench_md}"
     )
 
     if not holding_audits:
-        hold_md = "当前登记空仓（100% 现金），待填入 `config/holdings.yaml` 自动逐笔体检。"
+        hold_md = "当前登记空仓（100% 现金），待填入 config/holdings.yaml 自动逐笔体检。"
     else:
-        hold_md = "\n".join(
-            f"• **{h['名称']}**(`{h['权重%']:.0f}%`, 盈亏`{h['浮盈亏%']:+.1f}%`) → **{h['阶段判定']}**"
-            for h in holding_audits
-        )
+        hold_lines = []
+        for h in holding_audits:
+            pnl_s = f"{h['浮盈亏%']:+.1f}%" if h["浮盈亏%"] is not None else "NA"
+            hold_lines.append(f"• **{h['名称']}**({h['权重%']:.0f}%, 盈亏{pnl_s}) → **{h['阶段判定']}**")
+        hold_md = "\n".join(hold_lines)
 
     ord_lines = [
-        f"• **{o['名称']}**({o['现价']}元) [{o['动作类型']}]：{o['精确触发条件']}"
+        f"• **{o['名称']}**({o['现价']}元) [{o['动作类型']}]：{o['精确触发条件']}".replace("`", "")
         for o in plan["orders"][:5]
     ]
-    plan_md = f"**仓位纪律**：{plan['max_a_cap']}\n" + ("\n".join(ord_lines) if ord_lines else "本周风控红灯，暂停新开进攻单。")
+    plan_md = f"**仓位纪律**：{plan['max_a_cap']}".replace("`", "") + "\n" + (
+        "\n".join(ord_lines) if ord_lines else "本周风控红灯，暂停新开进攻单。"
+    )
 
     elements: list[dict[str, Any]] = [
         {"tag": "markdown", "content": f"**① 本周复盘与大节点维度**\n{node_md}"},
