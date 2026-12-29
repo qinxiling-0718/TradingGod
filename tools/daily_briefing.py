@@ -31,6 +31,11 @@ import requests
 from tg.ingest.live import ingest_dataset
 from tg.kernel.asof import AsOf
 from tg.kernel.store import DuckDBStore
+from tools.event_monitor import (
+    render_l2_feishu_markdown,
+    render_l2_markdown,
+    run_l2_event_monitor,
+)
 from tools.stock_health_board import build_health_board
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -413,6 +418,7 @@ def render_daily_brief(
     tail_risk: dict[str, Any],
     delta: dict[str, Any],
     sync_report: Optional[dict[str, str]] = None,
+    l2_result: Optional[dict[str, Any]] = None,
 ) -> str:
     """Render ultra-focused 3-module 09:00 AM daily brief (readable in 30 seconds!)."""
     m = meta.get("macro") or {}
@@ -504,6 +510,10 @@ def render_daily_brief(
         else:
             lines.append("- 41 股梯队、声呐与排雷均无隔夜新增变化。")
     lines.append("")
+
+    l2_md = render_l2_markdown(l2_result)
+    if l2_md:
+        lines.append(l2_md)
     return "\n".join(lines)
 
 
@@ -513,6 +523,7 @@ def build_feishu_card(
     tail_risk: dict[str, Any],
     delta: dict[str, Any],
     report_path: Optional[Path] = None,
+    l2_result: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Build a razor-sharp 3-block Feishu Interactive Card for 09:00 AM mobile reading."""
     m = meta.get("macro") or {}
@@ -570,6 +581,10 @@ def build_feishu_card(
         {"tag": "hr"},
         {"tag": "markdown", "content": f"**③ 今日新增变化（对比 {delta.get('prev_date') or '基线'}）**\n{delta_md}"},
     ]
+    l2_feishu_md = render_l2_feishu_markdown(l2_result)
+    if l2_feishu_md:
+        elements.append({"tag": "hr"})
+        elements.append({"tag": "markdown", "content": l2_feishu_md})
     if report_path is not None:
         elements.append(
             {"tag": "note", "elements": [{"tag": "plain_text", "content": f"日报归档: {report_path}"}]}
@@ -644,6 +659,24 @@ def build_feishu_test_card() -> dict[str, Any]:
 
 # ── 6. End-to-End Pipeline Entry Point ─────────────────────────────────────
 
+def _read_holding_codes() -> set[str]:
+    """Read current holding ts_codes lightly from config/holdings.yaml without circular imports."""
+    hp = PROJECT_ROOT / "config" / "holdings.yaml"
+    if not hp.exists():
+        return set()
+    try:
+        import yaml
+
+        raw = yaml.safe_load(hp.read_text(encoding="utf-8")) or {}
+        return {
+            str(p.get("ts_code", "")).strip().upper()
+            for p in (raw.get("positions") or [])
+            if isinstance(p, dict) and p.get("ts_code")
+        }
+    except Exception:
+        return set()
+
+
 def run_daily_briefing(
     *,
     as_of_str: Optional[str] = None,
@@ -652,8 +685,10 @@ def run_daily_briefing(
     force: bool = False,
     out_dir: Path = DEFAULT_OUT_DIR,
     send_feishu: bool = False,
+    with_l2: Optional[bool] = None,
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
+    load_local_dotenv()
     now_dt = now or datetime.now()
     trade_dates = load_cn_trade_dates()
 
@@ -680,7 +715,42 @@ def run_daily_briefing(
     curr_state = build_state_snapshot(meta, df, tail_risk)
     delta = compute_state_delta(prev_state, curr_state)
 
-    summary_md = render_daily_brief(meta, df, tail_risk, delta, sync_report=sync_report)
+    # L2 Event-Driven Sentinel: auto-enabled iff DEEPSEEK_API_KEY is configured (unless explicitly toggled)
+    should_run_l2 = (
+        bool(os.environ.get("DEEPSEEK_API_KEY", "").strip())
+        if with_l2 is None
+        else bool(with_l2)
+    )
+    l2_result: Optional[dict[str, Any]] = None
+    if should_run_l2:
+        try:
+            spotlight, _ = select_daily_spotlight(df, max_items=6)
+            m = meta.get("macro") or {}
+            nt = m.get("national_team") or {}
+            macro_line = (
+                f"{m.get('regime_cn', '未知')} | {nt.get('nt_phase_cn', '无')} | "
+                f"{tail_risk.get('alert_level', '')}"
+            )
+            l2_result = run_l2_event_monitor(
+                as_of_date=as_of.value,
+                macro_summary=macro_line,
+                board_df=df,
+                holdings_codes=_read_holding_codes(),
+                spotlight_codes=set(spotlight["代码"].astype(str).tolist()),
+                out_dir=out_dir,
+            )
+        except Exception as exc:
+            # Strict L1/L2 boundary: L2 failure NEVER interrupts L1 morning briefing!
+            l2_result = {
+                "as_of": str(as_of),
+                "status": "fallback_error",
+                "items": [],
+                "error": f"L2异常已静默跳过({type(exc).__name__})",
+            }
+
+    summary_md = render_daily_brief(
+        meta, df, tail_risk, delta, sync_report=sync_report, l2_result=l2_result
+    )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = str(as_of).replace("-", "")
@@ -694,7 +764,9 @@ def run_daily_briefing(
 
     feishu_res = None
     if send_feishu:
-        card = build_feishu_card(meta, df, tail_risk, delta, report_path=report_path)
+        card = build_feishu_card(
+            meta, df, tail_risk, delta, report_path=report_path, l2_result=l2_result
+        )
         feishu_res = send_feishu_webhook(card)
 
     return {
@@ -707,6 +779,7 @@ def run_daily_briefing(
         "sync_report": sync_report,
         "tail_risk": tail_risk,
         "delta": delta,
+        "l2": l2_result,
         "summary_md": summary_md,
         "feishu": feishu_res,
     }
@@ -714,7 +787,7 @@ def run_daily_briefing(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="TradingGod 交易日 09:00 极简晨报（市场状态 + 精选Top6 + 今日新增变化）"
+        description="TradingGod 交易日 09:00 极简晨报（市场状态 + 精选Top6 + 今日新增变化 + 可选L2公告核验）"
     )
     parser.add_argument("--as-of", default=None, help="显式指定PIT截面日期 YYYY-MM-DD")
     parser.add_argument("--sync", action="store_true", help="运行前增量同步近10日全库行情、份额、两融与利率数据")
@@ -724,12 +797,20 @@ def main() -> int:
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="日报归档目录（默认 reports/daily）")
     parser.add_argument("--send-feishu", action="store_true", help="通过 .env/环境变量 FEISHU_WEBHOOK_URL 推送飞书卡片")
     parser.add_argument("--test-feishu", action="store_true", help="仅发送一条飞书小助手连通测试卡片，验证 Webhook 配置")
+    parser.add_argument("--with-l2", action="store_true", help="强制开启 L2 隔夜公告与异动核验（默认配置了 DEEPSEEK_API_KEY 自动开启）")
+    parser.add_argument("--no-l2", action="store_true", help="强制关闭 L2 模块，仅运行纯 L1 确定性引擎")
     args = parser.parse_args()
 
     if args.test_feishu:
         res = send_feishu_webhook(build_feishu_test_card())
         print(f"[FEISHU TEST] {res}")
         return 0 if res.get("sent") else 1
+
+    with_l2: Optional[bool] = None
+    if args.no_l2:
+        with_l2 = False
+    elif args.with_l2:
+        with_l2 = True
 
     res = run_daily_briefing(
         as_of_str=args.as_of,
@@ -738,6 +819,7 @@ def main() -> int:
         force=args.force,
         out_dir=Path(args.out_dir),
         send_feishu=args.send_feishu,
+        with_l2=with_l2,
     )
     if res.get("skipped"):
         print(f"[SKIP] {res['reason']}")

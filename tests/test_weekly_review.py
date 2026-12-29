@@ -122,6 +122,7 @@ positions:
         sync=False,
         holdings_path=hold_file,
         out_dir=tmp_path,
+        daily_dir=tmp_path,
         send_feishu=False,
     )
     assert Path(res["report_path"]).exists()
@@ -130,12 +131,13 @@ positions:
     assert "二、更大节点定位" in res["weekly_body"]
     assert "三、当前持仓逐笔体检" in res["weekly_body"]
     assert "四、下周精确买卖建议" in res["weekly_body"]
+    assert "五、本周 L2 隔夜公告与异动核验汇总" in res["weekly_body"]
     assert len(res["plan"]["orders"]) >= 1
     # Ensure concrete price/volume triggers exist in orders
     first_order = res["plan"]["orders"][0]
     assert "AVWAP60" in first_order["精确触发条件"] or "MA20" in first_order["精确触发条件"] or "箱体" in first_order["精确触发条件"]
 
-    # Verify weekly Feishu cards contain zero literal backticks (both with positions and empty holdings)
+    # Verify weekly Feishu cards contain zero literal backticks (including L2 roll-up block ④)
     as_of = AsOf.parse("2026-12-29")
     meta, df = build_health_board(as_of, refresh_fin=False)
     store = DuckDBStore()
@@ -143,11 +145,29 @@ positions:
         recap = compute_weekly_recap(store, as_of, df)
     finally:
         store.close()
+    mock_l2_logs = [
+        {
+            "as_of": "2026-12-29",
+            "items": [
+                {
+                    "ts_code": "688072.SH",
+                    "name": "拓荆科技",
+                    "event_type": "筹码/供给冲击",
+                    "evidence_grade": "E1公告实锤",
+                    "redline_status": "警惕",
+                    "fact": "限售股上市流通",
+                    "check": "观察解禁供给",
+                }
+            ],
+        }
+    ]
     card_with_pos = build_weekly_feishu_card(
-        meta, recap, res["tail_risk"], res["holding_audits"], res["plan"], report_path=Path(res["report_path"])
+        meta, recap, res["tail_risk"], res["holding_audits"], res["plan"], report_path=Path(res["report_path"]), l2_logs=mock_l2_logs
     )
     card_empty_pos = build_weekly_feishu_card(
         meta, recap, res["tail_risk"], [], res["plan"], report_path=Path(res["report_path"])
     )
-    assert "`" not in json.dumps(card_with_pos, ensure_ascii=False)
+    card_pos_json = json.dumps(card_with_pos, ensure_ascii=False)
+    assert "④ 本周 L2 公告与异动归档" in card_pos_json
+    assert "`" not in card_pos_json
     assert "`" not in json.dumps(card_empty_pos, ensure_ascii=False)

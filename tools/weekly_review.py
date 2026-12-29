@@ -29,12 +29,14 @@ from tg.kernel.asof import AsOf
 from tg.kernel.store import DuckDBStore
 from tg.kernel.universe import load_universe
 from tools.daily_briefing import (
+    DEFAULT_OUT_DIR as DEFAULT_DAILY_OUT_DIR,
     compute_global_tail_risk,
     load_cn_trade_dates,
     resolve_briefing_as_of,
     send_feishu_webhook,
     sync_latest_market_data,
 )
+from tools.event_monitor import load_weekly_l2_logs, render_weekly_l2_markdown
 from tools.stock_health_board import build_health_board, render_markdown_report
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -496,6 +498,7 @@ def render_weekly_report(
     cluster_weights: dict[str, float],
     plan: dict[str, Any],
     sync_report: Optional[dict[str, str]] = None,
+    l2_logs: Optional[list[dict[str, Any]]] = None,
 ) -> str:
     m = meta.get("macro") or {}
     f = m.get("factors") or {}
@@ -649,6 +652,9 @@ def render_weekly_report(
                 f"| **{o['动作类型']}** | **{o['名称']}** `{o['桶/集群']}` | `{o['现价']}` | {o['估值门槛']} | {o['精确触发条件']} | {o['仓位上限']} | {o['硬止损/证伪']} |"
             )
     lines.append("")
+
+    # ── Section 5: Weekly L2 Event Roll-Up for L3 Review ──
+    lines.append(render_weekly_l2_markdown(l2_logs or []))
     return "\n".join(lines)
 
 
@@ -659,6 +665,7 @@ def build_weekly_feishu_card(
     holding_audits: list[dict[str, Any]],
     plan: dict[str, Any],
     report_path: Optional[Path] = None,
+    l2_logs: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """Build a structured Feishu Interactive Card for the Weekend Strategy Review."""
     m = meta.get("macro") or {}
@@ -696,6 +703,19 @@ def build_weekly_feishu_card(
         {"tag": "hr"},
         {"tag": "markdown", "content": f"**③ 下周精确数据条件单**\n{plan_md}"},
     ]
+    if l2_logs:
+        all_items = [it for lg in l2_logs for it in (lg.get("items") or [])]
+        if all_items:
+            n_red = sum(1 for it in all_items if it.get("redline_status") == "触发红线")
+            n_warn = sum(1 for it in all_items if it.get("redline_status") == "警惕")
+            elements.append({"tag": "hr"})
+            elements.append({
+                "tag": "markdown",
+                "content": (
+                    f"**④ 本周 L2 公告与异动归档（供 L3 复盘）**\n"
+                    f"本周累计记录 {len(all_items)} 条事件（🔴触发红线 {n_red} 条 / 🟡警惕 {n_warn} 条），详见完整周报第五节。"
+                ),
+            })
     if report_path is not None:
         elements.append(
             {"tag": "note", "elements": [{"tag": "plain_text", "content": f"完整周报与41股附表: {report_path}"}]}
@@ -722,6 +742,7 @@ def run_weekly_review(
     refresh_fin: bool = False,
     holdings_path: Path = DEFAULT_HOLDINGS_PATH,
     out_dir: Path = DEFAULT_WEEKLY_OUT_DIR,
+    daily_dir: Path = DEFAULT_DAILY_OUT_DIR,
     send_feishu: bool = False,
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
@@ -752,8 +773,17 @@ def run_weekly_review(
         store.close()
 
     plan = generate_precision_trade_plan(recap["enriched_df"], meta["macro"], tail_risk)
+    l2_logs = load_weekly_l2_logs(daily_dir, as_of.value, lookback_days=7)
     weekly_body = render_weekly_report(
-        meta, recap, tail_risk, holdings, holding_audits, cluster_weights, plan, sync_report=sync_report
+        meta,
+        recap,
+        tail_risk,
+        holdings,
+        holding_audits,
+        cluster_weights,
+        plan,
+        sync_report=sync_report,
+        l2_logs=l2_logs,
     )
     full_board_md = render_markdown_report(meta, df)
     combined_md = weekly_body + "\n---\n\n# 附录：全池 41 股周度全维体检明细\n\n" + full_board_md
@@ -767,7 +797,15 @@ def run_weekly_review(
 
     feishu_res = None
     if send_feishu:
-        card = build_weekly_feishu_card(meta, recap, tail_risk, holding_audits, plan, report_path=report_path)
+        card = build_weekly_feishu_card(
+            meta,
+            recap,
+            tail_risk,
+            holding_audits,
+            plan,
+            report_path=report_path,
+            l2_logs=l2_logs,
+        )
         feishu_res = send_feishu_webhook(card)
 
     return {
@@ -779,6 +817,7 @@ def run_weekly_review(
         "holding_audits": holding_audits,
         "plan": plan,
         "tail_risk": tail_risk,
+        "l2_logs": l2_logs,
         "feishu": feishu_res,
     }
 

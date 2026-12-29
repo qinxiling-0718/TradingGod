@@ -42,14 +42,28 @@ scp -r c:\workspace\TradingGod\data\cache root@<SERVER_IP>:/opt/TradingGod/data/
 ```
 *(若后续你在本地更新了真实持仓 `config/holdings.yaml`，直接 `git push` 并在云端 `git pull` 或 `scp` 同步即可。)*
 
-### 3. 云端连通性测试
+### 3. （可选）开启 L2 隔夜公告与异动核验哨兵（DeepSeek API）
+在云端 `/opt/TradingGod/.env` 中追加一行（大陆节点直连 `api.deepseek.com`，无需代理）：
+```bash
+DEEPSEEK_API_KEY=sk-你的DeepSeek密钥
+# 可选默认即可：
+# DEEPSEEK_MODEL=deepseek-chat
+```
+- **触发机制**：先由零 Token 规则过滤 41 股隔夜重大公告（业绩预告/合同/调研纪要/解禁减持回购/监管问询）与 20D 脱钩领跌警报；**无重大事件时不调 API**，有事件时仅单次批量调用（约 ¥0.01/天）。
+- **容错隔离**：DeepSeek 超时或额度耗尽时自动静默降级为“仅展示官方公告原文标题”，绝不阻塞 09:00 L1 晨报准点推送。
+- **零成本演练（0 Token）**：
+  ```bash
+  uv run python tools/event_monitor.py --as-of 2026-12-29 --dry-run
+  ```
+
+### 4. 云端连通性测试
 ```bash
 cd /opt/TradingGod
 uv run python tools/daily_briefing.py --test-feishu
 uv run python tools/daily_briefing.py --sync --force --send-feishu
 ```
 
-### 4. 配置原生 Linux `crontab`（工作日 09:00 日报 + 周日 20:00 周报）
+### 5. 配置原生 Linux `crontab`（工作日 09:00 日报 + 周日 20:00 周报）
 运行 `crontab -e`，粘贴以下三行并保存：
 ```cron
 CRON_TZ=Asia/Shanghai

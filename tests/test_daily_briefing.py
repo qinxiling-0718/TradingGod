@@ -107,6 +107,7 @@ def test_live_lean_daily_briefing_and_feishu_card_payload(tmp_path: Path):
         force=True,
         out_dir=tmp_path,
         send_feishu=False,
+        with_l2=False,
     )
     assert res["skipped"] is False
     assert Path(res["report_path"]).exists()
@@ -140,6 +141,27 @@ def test_live_lean_daily_briefing_and_feishu_card_payload(tmp_path: Path):
     }
     card_delta = build_feishu_card(meta, df, res["tail_risk"], rich_delta)
     assert "`" not in json.dumps(card_delta, ensure_ascii=False)
+
+    # Also verify Feishu card with L2 block ④ stays cleanly formatted & backtick-free
+    mock_l2 = {
+        "status": "ok",
+        "model": "deepseek-chat",
+        "items": [
+            {
+                "ts_code": "688188.SH",
+                "name": "柏楚电子",
+                "event_type": "机构调研纪要",
+                "evidence_grade": "E2调研纪要",
+                "redline_status": "正常",
+                "fact": "26Q1-Q3扣非+20.4%，智能焊接销量同比稳步上涨",
+                "check": "未触红线，持续跟踪焊接毛利守住70%",
+            }
+        ],
+    }
+    card_l2 = build_feishu_card(meta, df, res["tail_risk"], rich_delta, l2_result=mock_l2)
+    card_l2_json = json.dumps(card_l2, ensure_ascii=False)
+    assert "④ 隔夜公告与异动核验" in card_l2_json
+    assert "`" not in card_l2_json
 
 
 def test_dotenv_loader_and_feishu_test_card(tmp_path: Path, monkeypatch):
