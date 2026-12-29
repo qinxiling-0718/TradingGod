@@ -108,11 +108,15 @@ def densify_adj_factor(
     start: str,
     end: str,
 ) -> pd.DataFrame:
-    """Forward-fill sparse hfq factors onto every observed daily bar."""
-    if factors is None or factors.empty:
-        return pd.DataFrame()
+    """Forward-fill sparse hfq factors onto every observed daily bar.
+
+    Preserves prior cumulative adj_factor values already stored before ``start``
+    (or present in ``factors`` before ``start``) so incremental top-ups never
+    reset a stock's adj_factor back to 1.0 when no ex-dividend date occurs inside
+    ``[start, end]``.
+    """
     if not store.table_exists("equity_bar"):
-        return factors
+        return factors if factors is not None else pd.DataFrame()
     quoted = ", ".join("'" + code.replace("'", "''") + "'" for code in codes)
     bars = store.query(
         "SELECT ts_code, trade_date FROM equity_bar "
@@ -120,19 +124,58 @@ def densify_adj_factor(
         f"AND trade_date BETWEEN DATE '{start}' AND DATE '{end}'"
     )
     if bars.empty:
-        return factors
+        return factors if factors is not None else pd.DataFrame()
+
     bars = bars.copy()
-    bars["trade_date"] = pd.to_datetime(bars["trade_date"]).dt.date
-    factors = factors.copy()
-    factors["trade_date"] = pd.to_datetime(factors["trade_date"]).dt.date
-    merged = bars.merge(
-        factors[["ts_code", "trade_date", "adj_factor"]],
-        on=["ts_code", "trade_date"],
-        how="left",
-    ).sort_values(["ts_code", "trade_date"])
-    merged["adj_factor"] = (
-        merged.groupby("ts_code")["adj_factor"].ffill().bfill().fillna(1.0)
-    )
+    bars["trade_date"] = pd.to_datetime(bars["trade_date"]).dt.normalize()
+
+    known_frames: list[pd.DataFrame] = []
+    if store.table_exists("adj_factor"):
+        prior = store.query(
+            "SELECT ts_code, trade_date, adj_factor FROM adj_factor "
+            f"WHERE ts_code IN ({quoted}) AND trade_date < DATE '{start}'"
+        )
+        if not prior.empty:
+            prior = prior.copy()
+            prior["trade_date"] = pd.to_datetime(prior["trade_date"]).dt.normalize()
+            prior["adj_factor"] = pd.to_numeric(prior["adj_factor"], errors="coerce")
+            known_frames.append(prior[["ts_code", "trade_date", "adj_factor"]])
+
+    if factors is not None and not factors.empty:
+        f_clean = factors[["ts_code", "trade_date", "adj_factor"]].copy()
+        f_clean["trade_date"] = pd.to_datetime(f_clean["trade_date"]).dt.normalize()
+        f_clean["adj_factor"] = pd.to_numeric(f_clean["adj_factor"], errors="coerce")
+        known_frames.append(f_clean)
+
+    if known_frames:
+        known = (
+            pd.concat(known_frames, ignore_index=True)
+            .dropna(subset=["ts_code", "trade_date", "adj_factor"])
+            .drop_duplicates(["ts_code", "trade_date"], keep="last")
+            .sort_values(["trade_date", "ts_code"])
+        )
+        merged_parts: list[pd.DataFrame] = []
+        for tc, b_grp in bars.sort_values("trade_date").groupby("ts_code", sort=False):
+            k_grp = known[known["ts_code"] == tc].sort_values("trade_date")
+            if k_grp.empty:
+                part = b_grp.copy()
+                part["adj_factor"] = 1.0
+            else:
+                part = pd.merge_asof(
+                    b_grp,
+                    k_grp[["trade_date", "adj_factor"]],
+                    on="trade_date",
+                    direction="backward",
+                )
+                part["adj_factor"] = part["adj_factor"].bfill().fillna(1.0)
+            merged_parts.append(part)
+        merged = pd.concat(merged_parts, ignore_index=True)
+    else:
+        merged = bars.copy()
+        merged["adj_factor"] = 1.0
+
+    merged["trade_date"] = merged["trade_date"].dt.date
+    merged = merged.sort_values(["ts_code", "trade_date"]).reset_index(drop=True)
     return attach_meta(
         merged,
         event_time=pd.to_datetime(merged["trade_date"]),

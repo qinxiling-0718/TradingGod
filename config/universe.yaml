@@ -1,12 +1,12 @@
-# TradingGod — 声明式核准资产与角色池（Asset-Role Registry）
+# TradingGod — 声明式核准资产与角色池（Asset-Role Registry v3.0）
 # 宪法原则：
-#   1. 人类负责选池与标注资产宏观角色（发挥基本面与业务识别优势）；
-#   2. 系统铁律负责市场状态/流动性择时、桶级集中度上限、反拥挤过滤与日频快出风控。
+#   1. 人类 CIO 负责选池、标注风险归因桶（B1-B7）与战术战位；
+#   2. 系统铁律负责五维宏观状态/流动性择时、PCA同源β防重复押注、价格反推压力测试、物理排雷与筹码风控。
 
-version: 2
-updated_at: "2026-12-28"
+version: 3
+updated_at: "2026-12-29"
 
-# 双核复利底座核心宪政配额（v2.0 实证定锚）
+# 双核复利底座核心宪政配额（v2.0 实证定锚，保持不变）
 dual_core_policy:
   a_share_principal_cap: 0.70     # A股大周期本金最高上限 70%（无杠杆底座）
   global_anchor_cap: 0.75         # 黄金 + 纳指跨市场锚动态吸收闲置资金上限 75%
@@ -96,7 +96,7 @@ single_asset_caps:
   stock: 0.15
   stock_defensive: 0.20
 
-# ── 1. 核准 ETF 池（8 核心 + 1 参照）──────────────────────────────
+# ── 1. 核准 ETF 池（7 可交易底座 + 2 观察参照）──────────────────────
 etfs:
   - ts_code: "588000.SH"
     name: "科创50ETF"
@@ -170,273 +170,309 @@ etfs:
     tradable: false
     note: "v2.0实证：回撤-68.2%、与中国权益高度同源，移出独立底座配额仅作观察"
 
-# ── 2. 角色化核心个股池（按大类链路组织）─────────────────────────
+# ── 2. 角色化核心个股池 v3.0（39 可交易核心 + 2 情绪/题材观察对照 = 41 只）──
 stocks:
-  # === 大科技链路：半导体设备与材料 ===
+  # === B2 国产半导体耗材与设备（映射 2027 长存上市与晶圆厂满产扩产） ===
+  - ts_code: "300054.SZ"
+    name: "鼎龙股份"
+    bucket: "tech_offense"
+    role: "semi_material"
+    sub_theme: "国产CMP抛光垫/液/光刻胶耗材平台"
+    risk_bucket: "B2_国产半导体制程"
+    term_pe: 30.0
+    tactical_role: "左侧侦察先手"
+    tradable: true
+    note: "v3实证全链最干净现金牛：毛利12季连升至60%、收现1.3、250D极度缩量；盯20D脱离科创50独立放量阳线"
+
+  - ts_code: "688019.SH"
+    name: "安集科技"
+    bucket: "tech_offense"
+    role: "semi_material"
+    sub_theme: "国产CMP抛光液/湿电子化学品/电镀液"
+    risk_bucket: "B2_国产半导体制程"
+    term_pe: 30.0
+    tactical_role: "独立趋势等回踩"
+    tradable: true
+    note: "v3新增：连续12季单季营收零回撤、26Q3 OCF回暖至2.96亿，与鼎龙构成国产耗材双核；盯存货周转与53%毛利底线"
+
   - ts_code: "688120.SH"
     name: "华海清科"
     bucket: "tech_offense"
     role: "semi_equipment"
-    sub_theme: "科创50代表/半导体设备"
+    sub_theme: "科创50代表/CMP及多品类设备"
+    risk_bucket: "B2_国产半导体制程"
+    term_pe: 28.0
+    tactical_role: "右侧景气工具(严盯收现)"
     tradable: true
-    note: "CMP设备龙头，一定程度代表科创50国家队硬科技方向"
+    note: "设备验收周期长(存货575天/收现0.2)，左侧赔率劣于材料，仅在非CMP多客重复验收+右侧周期参与"
 
   - ts_code: "688072.SH"
     name: "拓荆科技"
     bucket: "tech_offense"
     role: "semi_equipment"
-    sub_theme: "科创50代表/半导体设备"
+    sub_theme: "科创50代表/薄膜沉积设备"
+    risk_bucket: "B2_国产半导体制程"
+    term_pe: 28.0
+    tactical_role: "右侧景气工具(严盯估值)"
     tradable: true
-    note: "薄膜沉积设备龙头，代表科创50自主可控主线"
+    note: "薄膜沉积龙头，存货765天/收现0.3/扣非PE偏高，仅作右侧国产扩产周期工具"
 
-  - ts_code: "300054.SZ"
-    name: "鼎龙股份"
-    bucket: "tech_offense"
-    role: "semi_material"
-    sub_theme: "创业板半导体材料"
-    tradable: true
-    note: "CMP抛光垫及半导体材料平台，创业板硬科技代表"
-
-  # === 大科技链路：光模块 / PCB / 算力硬件出海 ===
-  - ts_code: "300684.SZ"
-    name: "中石科技"
-    bucket: "tech_offense"
-    role: "optical_hardware"
-    sub_theme: "光模块出海散热映射"
-    tradable: true
-    note: "光模块/AI终端散热材料出海映射标的"
-
-  - ts_code: "688536.SH"
-    name: "思瑞浦"
-    bucket: "tech_offense"
-    role: "analog_semi"
-    sub_theme: "科创模拟芯片+光模块因子"
-    tradable: true
-    note: "科创模拟芯片业绩修复，具备一定光模块/通信因子"
-
-  - ts_code: "688498.SH"
-    name: "源杰科技"
-    bucket: "tech_offense"
-    role: "optical_chip"
-    sub_theme: "CPO/高速光芯片"
-    tradable: true
-    note: "CPO与高速激光器光芯片核心稀缺标的"
-
-  - ts_code: "300308.SZ"
-    name: "中际旭创"
-    bucket: "tech_offense"
-    role: "optical_leader"
-    sub_theme: "创业板算力龙头"
-    tradable: true
-    note: "创业板光模块绝对龙头（高波动周期教训标，严守趋势与拥挤风控）"
-
-  - ts_code: "002463.SZ"
-    name: "沪电股份"
-    bucket: "tech_offense"
-    role: "pcb_leader"
-    sub_theme: "深指AI算力PCB龙头"
-    tradable: true
-    note: "AI服务器与高速交换机PCB核心龙头"
-
-  - ts_code: "002384.SZ"
-    name: "东山精密"
-    bucket: "tech_offense"
-    role: "contrarian_hardware"
-    sub_theme: "筹码反差/硬业务硬件"
-    tradable: true
-    note: "散户筹码拥挤但真实业务扎实的高反差标的，重点监控换手拥挤度"
-
-  # === 大科技链路：国产算力与先进封测 ===
+  # === B2 国产算力芯片与先进封测（映射 2027 DeepSeek 生态闭环） ===
   - ts_code: "688256.SH"
     name: "寒武纪"
     bucket: "tech_offense"
     role: "domestic_compute"
     sub_theme: "国产AI算力芯片核心"
+    risk_bucket: "B2_国产算力芯片"
+    term_pe: 35.0
+    tactical_role: "右侧主升矛(盯代工断供)"
     tradable: true
-    note: "国产算力芯片核心代表"
+    note: "存货环比+0.95领先下季营收，但台积电先进制程断供压制中期供给天花板，严禁左侧接刀，等盘面止跌与国产代工验证"
+
+  - ts_code: "688041.SH"
+    name: "海光信息"
+    bucket: "tech_offense"
+    role: "domestic_compute"
+    sub_theme: "国产CPU/DCU芯片核心"
+    risk_bucket: "B2_国产算力芯片"
+    term_pe: 35.0
+    tactical_role: "右侧权重对照(盯回款红线)"
+    tradable: true
+    note: "v3新增：暂不过度依赖台积电最先进制程，国家队强护盘；但26Q3应收暴增至60.3亿/OCF-20.2亿，须等年报回款证伪"
 
   - ts_code: "688820.SH"
     name: "盛合晶微"
     bucket: "tech_offense"
     role: "hbm_packaging"
-    sub_theme: "国产HBM与先进封测核心"
+    sub_theme: "国产HBM与2.5D/3D先进封测"
+    risk_bucket: "B2_国产算力芯片"
+    term_pe: 30.0
+    tactical_role: "右侧情绪加速器(忌左侧)"
     tradable: true
-    note: "国产HBM/2.5D/3D先进封测核心标的（次新需注意上市天数达标后再进信号）"
+    note: "国产先进封测稀缺卡位，但扣非PE极高且换手10.5%属情绪估值下注，严禁左侧价值抄底"
 
-  # === 大科技链路：网络安全 ===
-  - ts_code: "688561.SH"
-    name: "奇安信"
+  # === B1 海外AI算力/光模块/PCB/供电硬件（注意同源β防重复押注） ===
+  - ts_code: "300308.SZ"
+    name: "中际旭创"
     bucket: "tech_offense"
-    role: "cybersecurity"
-    sub_theme: "网络安全/AI安全"
+    role: "optical_leader"
+    sub_theme: "海外AI高速光模块龙头"
+    risk_bucket: "B1_海外算力"
+    term_pe: 25.0
+    tactical_role: "右侧周期主攻(忌未缩量抄底)"
     tradable: true
-    note: "网安与政企安全核心龙头"
+    note: "光模块龙头，低PE隐含市场担忧周期见顶，高活跃成交阶段严禁盲目接刀"
+
+  - ts_code: "002463.SZ"
+    name: "沪电股份"
+    bucket: "tech_offense"
+    role: "pcb_leader"
+    sub_theme: "海外AI服务器与高速交换机PCB"
+    risk_bucket: "B1_海外算力"
+    term_pe: 25.0
+    tactical_role: "右侧周期主攻"
+    tradable: true
+    note: "高速交换机PCB与正交背板龙头，与中际共享B1海外AI Capex风险预算"
+
+  - ts_code: "688498.SH"
+    name: "源杰科技"
+    bucket: "tech_offense"
+    role: "optical_chip"
+    sub_theme: "CPO/高速激光器光芯片"
+    risk_bucket: "B1_海外算力"
+    term_pe: 30.0
+    tactical_role: "高弹性验证标"
+    tradable: true
+    note: "高速光芯片稀缺标的，区分当前功率订单收入与更高功率验证阶段"
+
+  - ts_code: "300684.SZ"
+    name: "中石科技"
+    bucket: "tech_offense"
+    role: "optical_hardware"
+    sub_theme: "光模块/AI终端散热材料出海"
+    risk_bucket: "B1_海外算力"
+    term_pe: 25.0
+    tactical_role: "出海映射标"
+    tradable: true
+    note: "光模块/AI终端散热材料出海映射标的"
+
+  - ts_code: "002384.SZ"
+    name: "东山精密"
+    bucket: "tech_offense"
+    role: "contrarian_hardware"
+    sub_theme: "筹码反差/PCB与精密制造"
+    risk_bucket: "B1_海外算力"
+    term_pe: 25.0
+    tactical_role: "筹码反差观察"
+    tradable: true
+    note: "散户筹码拥挤但业务扎实的高反差标，重点监控250D量分位出清"
+
+  # === B3 端侧AI、模拟芯片与物联网生态（核心开关：制程依赖度与跨界β错杀） ===
+  - ts_code: "603893.SH"
+    name: "瑞芯微"
+    bucket: "tech_offense"
+    role: "edge_ai_soc"
+    sub_theme: "端侧AI SoC+RK182X协处理器"
+    risk_bucket: "B3_端侧与模拟"
+    term_pe: 30.0
+    tactical_role: "强势端侧龙头(盯先进代工与回踩)"
+    tradable: true
+    note: "26Q1-Q3营收加速至42%/毛利46.4%/扣非+72%极硬核，但5Y分位96.8%偏高，且需跟踪高阶芯片海外代工制程风险"
+
+  - ts_code: "688536.SH"
+    name: "思瑞浦"
+    bucket: "tech_offense"
+    role: "analog_semi"
+    sub_theme: "纯成熟制程模拟芯片+光模块AFE"
+    risk_bucket: "B3_端侧与模拟"
+    term_pe: 30.0
+    tactical_role: "左侧错杀主力(防B1光模块连坐)"
+    tradable: true
+    note: "纯成熟制程免疫断供，营收+76%/收现0.9/PE跌至45.8x/量分位16.8%；但盘面强跟中际(0.80)须防光模块β二次拖累"
+
+  - ts_code: "300661.SZ"
+    name: "圣邦股份"
+    bucket: "tech_offense"
+    role: "analog_semi"
+    sub_theme: "纯成熟制程通用模拟芯片龙头"
+    risk_bucket: "B3_端侧与模拟"
+    term_pe: 30.0
+    tactical_role: "左侧错杀备选"
+    tradable: true
+    note: "v3新增：纯成熟制程模拟老大哥，26Q1-Q3营收提速至+54%/毛利51.8%/收现1.0，被科技β砸至5Y 31.6%地板，与思瑞浦双对照"
+
+  - ts_code: "688018.SH"
+    name: "乐鑫科技"
+    bucket: "tech_offense"
+    role: "edge_ai_soc"
+    sub_theme: "纯成熟制程全球IoT开发者生态龙头"
+    risk_bucket: "B3_端侧与模拟"
+    term_pe: 30.0
+    tactical_role: "硬核趋势等回踩"
+    tradable: true
+    note: "v3新增：纯成熟制程出海硬核标，毛利率6季连升至50%/扣非+49%，极受CIO认可但当前5Y 97.6%偏贵，只等回踩"
+
+  # === B4 AI下游应用、工业软件与网安（铁律：应收/营收<40% + 真现金流） ===
+  - ts_code: "688188.SH"
+    name: "柏楚电子"
+    bucket: "tech_offense"
+    role: "industrial_ai_software"
+    sub_theme: "激光控制软件+免示教智能焊接AI"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 28.0
+    tactical_role: "独立趋势回踩看"
+    tradable: true
+    note: "v3新增：73%毛利工业软件现金牛，应收仅7.1%/PE 35.5x/与科创相关仅0.42高度独立；盯智能焊接毛利守住70%底线"
+
+  - ts_code: "688615.SH"
+    name: "合合信息"
+    bucket: "tech_offense"
+    role: "ai_app_software"
+    sub_theme: "全球文档AI订阅付费+标准化企业产品"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 30.0
+    tactical_role: "左侧低位盯拐点"
+    tradable: true
+    note: "v3新增：86%毛利全球文档AI真付费，应收8.8%/收现1.4/上市价格分位11.7%/PE 42x；盯费用率与扣非增速重回>20%"
+
+  - ts_code: "300033.SZ"
+    name: "同花顺"
+    bucket: "tech_offense"
+    role: "ai_app_software"
+    sub_theme: "垂类金融数据入口+AI投顾问财"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 28.0
+    tactical_role: "右侧放量牛市期权"
+    tradable: true
+    note: "v3新增：92%毛利超级现金牛，应收0.6%/现金流47.5亿/PE 37x/250D量分位8.8%极度缩量，右侧成交放量顶级进攻矛"
 
   - ts_code: "300454.SZ"
     name: "深信服"
     bucket: "tech_offense"
     role: "cybersecurity"
-    sub_theme: "网络安全+云计算+AI安全"
+    sub_theme: "超融合云计算+网络安全+AI安全"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 25.0
+    tactical_role: "真反转高乖离等回踩"
     tradable: true
-    note: "网安+企业IT基础设施龙头"
-
-  # === 大科技链路：端侧AI与机器人 ===
-  - ts_code: "603893.SH"
-    name: "瑞芯微"
-    bucket: "tech_offense"
-    role: "edge_ai_soc"
-    sub_theme: "端侧AI芯片/机器人主控"
-    tradable: true
-    note: "端侧AI SoC与机器人端侧算力核心芯片"
-
-  - ts_code: "688017.SH"
-    name: "绿的谐波"
-    bucket: "tech_offense"
-    role: "robotics"
-    sub_theme: "人形机器人核心减速器"
-    tradable: true
-    note: "机器人谐波减速器龙头（高拥挤警告，严守反追高与移动止损）"
-
-  # === 大科技链路：AI下游应用 / 股权穿透 / AI医药 ===
-  - ts_code: "002432.SZ"
-    name: "九安医疗"
-    bucket: "tech_offense"
-    role: "equity_lookthrough_ai"
-    sub_theme: "股权穿透/AI生态投资"
-    tradable: true
-    note: "手握充沛现金与前沿科技/AI股权穿透敞口"
+    note: "网安真好公司：26Q3营收+32%/扭亏/应收仅4.6%/OCF 20.4亿；但1127后已飙+59%极度拥挤，严禁追高只等大回踩"
 
   - ts_code: "603203.SH"
     name: "快克智能"
     bucket: "tech_offense"
     role: "ai_application_equip"
-    sub_theme: "AI应用/精密自动化与先进封装设备"
+    sub_theme: "AI视觉检测/精密自动化与先进封装设备"
+    risk_bucket: "B2_国产半导体制程"
+    term_pe: 25.0
+    tactical_role: "精密装备观察"
     tradable: true
-    note: "下游精密智能装备与AI应用自动化受益标的"
+    note: "实质偏硬科技精密装备，毛利50.7%/收现1.6质地稳，但PE 70x偏贵且与科技大盘强共振"
 
-  - ts_code: "688222.SH"
-    name: "成都先导"
-    bucket: "innovative_pharma"
-    role: "ai_pharma"
-    sub_theme: "AI制药/DEL分子库"
+  # === B4/题材 观察对照池（tradable: false，不占交易配额，仅作情绪与排雷对照） ===
+  - ts_code: "688561.SH"
+    name: "奇安信"
+    bucket: "tech_offense"
+    role: "cybersecurity"
+    sub_theme: "政企网安情绪期权对照"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 25.0
+    tactical_role: "情绪期权观察(非核心)"
+    tradable: false
+    note: "v3降级为观察对照：CIO确认为期权标，26Q3营收-20%/扣非-17.5亿/应收占营收118.7%触发软件红线，不占核心仓位"
+
+  - ts_code: "002432.SZ"
+    name: "九安医疗"
+    bucket: "tech_offense"
+    role: "equity_lookthrough_ai"
+    sub_theme: "股权穿透/AI生态题材对照"
+    risk_bucket: "B4_AI软件与网安"
+    term_pe: 20.0
+    tactical_role: "题材观察对照(非核心)"
+    tradable: false
+    note: "v3降级为观察对照：主营营收大幅收缩/非经常投资收益驱动，保留观察但不纳入核心进攻池"
+
+  # === B5 具身机器人、国内消费成长与消费电子出海 ===
+  - ts_code: "688017.SH"
+    name: "绿的谐波"
+    bucket: "tech_offense"
+    role: "robotics"
+    sub_theme: "人形机器人核心谐波减速器"
+    risk_bucket: "B5_机器人与消费出海"
+    term_pe: 30.0
+    tactical_role: "高拥挤主题右侧观察"
     tradable: true
-    note: "AI+创新药下游应用代表，归入创新药桶分散科技相关性"
+    note: "机器人谐波减速器龙头（高拥挤警告，盯跨两代关节持续量产交付与技术路线分流）"
 
-  # === 避险与红利周期核心个股 ===
-  - ts_code: "601899.SH"
-    name: "紫金矿业"
-    bucket: "defensive_dividend"
-    role: "overseas_cyclical"
-    sub_theme: "海外权益映射+金铜顺周期"
-    tradable: true
-    note: "全球化矿业龙头，扮演海外资源权益+通胀顺周期角色"
-
-  - ts_code: "601919.SH"
-    name: "中远海控"
-    bucket: "defensive_dividend"
-    role: "dividend_cyclical"
-    sub_theme: "高股息红利+全球贸易周期"
-    tradable: true
-    note: "高现金流高分红周期龙头，扮演红利+外需周期角色"
-
-  - ts_code: "600036.SH"
-    name: "招商银行"
-    bucket: "defensive_dividend"
-    role: "domestic_defensive"
-    sub_theme: "境内高股息核心避险"
-    tradable: true
-    note: "零售银行龙头，扮演境内价值避险与底仓压舱石角色"
-
-  # === 能源出海与电力设备/变压器出海 ===
-  - ts_code: "605117.SH"
-    name: "德业股份"
-    bucket: "energy_export"
-    role: "energy_storage_export"
-    sub_theme: "新兴市场光储逆变器出海"
-    tradable: true
-    note: "高毛利新兴市场户储/逆变器出海龙头"
-
-  - ts_code: "300274.SZ"
-    name: "阳光电源"
-    bucket: "energy_export"
-    role: "energy_storage_export"
-    sub_theme: "全球大储与光储出海龙头"
-    tradable: true
-    note: "全球大储+逆变器绝对龙头，AIDC配储逻辑"
-
-  - ts_code: "002028.SZ"
-    name: "思源电气"
-    bucket: "energy_export"
-    role: "grid_transformer_export"
-    sub_theme: "电力设备与变压器出海"
-    tradable: true
-    note: "国内电力设备与海外电网/变压器出海机构龙头"
-
-  - ts_code: "688676.SH"
-    name: "金盘科技"
-    bucket: "energy_export"
-    role: "aidc_transformer_export"
-    sub_theme: "AIDC干式变压器出海"
-    tradable: true
-    note: "北美数据中心与新能源干式变压器出海核心标的"
-
-  # === 商业航天 ===
-  - ts_code: "001270.SZ"
-    name: "铖昌科技"
-    bucket: "commercial_space"
-    role: "space_chip"
-    sub_theme: "商业航天相控阵T/R芯片"
-    tradable: true
-    note: "星载相控阵T/R芯片核心标的"
-
-  - ts_code: "600118.SH"
-    name: "中国卫星"
-    bucket: "commercial_space"
-    role: "space_platform"
-    sub_theme: "商业航天整星制造核心"
-    tradable: true
-    note: "补充标的：央企小卫星整星制造旗舰，与铖昌科技形成芯片+整星互补"
-
-  # === 创新药 ===
-  - ts_code: "603259.SH"
-    name: "药明康德"
-    bucket: "innovative_pharma"
-    role: "cxo_global"
-    sub_theme: "全球创新药CXO龙头"
-    tradable: true
-    note: "全球创新药研发外包绝对龙头，高现金流"
-
-  - ts_code: "688235.SH"
-    name: "百济神州"
-    bucket: "innovative_pharma"
-    role: "biotech_global"
-    sub_theme: "全球化创新药龙头"
-    tradable: true
-    note: "出海兑现最强的中国创新药龙头"
-
-  # === 国内消费与端侧核心成长 ===
   - ts_code: "688169.SH"
     name: "石头科技"
     bucket: "consumer_growth"
     role: "smart_hardware_global"
-    sub_theme: "智能硬件端侧消费出海"
+    sub_theme: "消费级机器人与全球品牌端侧出海"
+    risk_bucket: "B5_机器人与消费出海"
+    term_pe: 22.0
+    tactical_role: "格局红利独立成长"
     tradable: true
-    note: "消费级机器人与全球品牌端侧核心成长标的"
+    note: "消费级机器人出海龙头，定价对手困局下的份额红利；盯渠道库存与欧美售后费用"
 
   - ts_code: "000333.SZ"
     name: "美的集团"
     bucket: "consumer_growth"
     role: "core_consumer_dividend"
     sub_theme: "国内消费+全球家电红利成长"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 15.0
+    tactical_role: "低波价值压舱石(防高位拥挤)"
     tradable: true
-    note: "家电消费+B端工业+高股息稳健核心资产"
+    note: "家电+B端工业+高股息稳健核心资产，注意5Y高位拥挤度"
 
-  # === 消费电子出海 ===
   - ts_code: "002475.SZ"
     name: "立讯精密"
     bucket: "consumer_elec_export"
     role: "consumer_elec_leader"
-    sub_theme: "端侧AI消费电子+汽车电子出海"
+    sub_theme: "果链/端侧AI硬件+汽车电子出海"
+    risk_bucket: "B5_机器人与消费出海"
+    term_pe: 22.0
+    tactical_role: "端侧硬件大盘锚"
     tradable: true
     note: "果链与端侧AI硬件精密制造绝对龙头"
 
@@ -444,6 +480,154 @@ stocks:
     name: "领益智造"
     bucket: "consumer_elec_export"
     role: "consumer_elec_parts"
-    sub_theme: "消费电子精密功能件+机器人结构件出海"
+    sub_theme: "消费电子精密功能件+机器人结构件"
+    risk_bucket: "B5_机器人与消费出海"
+    term_pe: 22.0
+    tactical_role: "端侧与机器人硬件弹性"
     tradable: true
     note: "消费电子出海与AI终端散热/结构件核心供应商"
+
+  # === B6 创新药、CXO与AI制药（独立于科技大山的低相关资产） ===
+  - ts_code: "603259.SH"
+    name: "药明康德"
+    bucket: "innovative_pharma"
+    role: "cxo_global"
+    sub_theme: "全球创新药CXO+TIDES多肽新分子霸主"
+    risk_bucket: "B6_创新药与AI医药"
+    term_pe: 22.0
+    tactical_role: "强基本面时间赔率核心"
+    tradable: true
+    note: "26Q3营收+38.6%/毛利跳至54.2%/扣非202亿/OCF 230亿，PE仅23.5x且250D量分位0.8%极度缩量横盘"
+
+  - ts_code: "688235.SH"
+    name: "百济神州"
+    bucket: "innovative_pharma"
+    role: "biotech_global"
+    sub_theme: "全球化创新药商业化+BTK蛋白降解新分子"
+    risk_bucket: "B6_创新药与AI医药"
+    term_pe: 30.0
+    tactical_role: "全球创新药核心主攻"
+    tradable: true
+    note: "26Q1-Q3扣非爆发至55.7亿/TTM现金流170亿/毛利89.6%，250D量分位21.6%筹码干净"
+
+  - ts_code: "688222.SH"
+    name: "成都先导"
+    bucket: "innovative_pharma"
+    role: "ai_pharma"
+    sub_theme: "万亿级DEL分子库+AI干湿闭环新分子发现"
+    risk_bucket: "B6_创新药与AI医药"
+    term_pe: 30.0
+    tactical_role: "AI新分子核心靶点(盯86x考题)"
+    tradable: true
+    note: "26年连续3季营收跃升至~50%/毛利58.3%/收现1.35，盯AI数据大单或孵化管线MNC高额首付款"
+
+  - ts_code: "301080.SZ"
+    name: "百普赛斯"
+    bucket: "innovative_pharma"
+    role: "ai_pharma_protein"
+    sub_theme: "全球重组靶点蛋白试剂龙头(新蛋白质发现卖水人)"
+    risk_bucket: "B6_创新药与AI医药"
+    term_pe: 28.0
+    tactical_role: "高拥挤白名单等大回踩"
+    tradable: true
+    note: "v3新增：90.3%超高毛利新蛋白质发现刚需卖水人，营收稳增30%/OCF两倍于扣非；但26H2暴涨+81%极度拥挤，严禁追高只等回调"
+
+  # === B7 能源电网出海、商业航天与顺周期红利压舱石 ===
+  - ts_code: "688676.SH"
+    name: "金盘科技"
+    bucket: "energy_export"
+    role: "aidc_transformer_export"
+    sub_theme: "北美AIDC干式变压器出海(跨桶B1暴露)"
+    risk_bucket: "B1_海外算力"
+    term_pe: 25.0
+    tactical_role: "海外算力供电延伸(防与B1重复押注)"
+    tradable: true
+    note: "虽归类能源出海，实际终端暴露属B1海外算力；盯短缺价格消退后的跨品类复购，SST单列验证"
+
+  - ts_code: "300274.SZ"
+    name: "阳光电源"
+    bucket: "energy_export"
+    role: "energy_storage_export"
+    sub_theme: "全球大储与光储逆变器龙头"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 20.0
+    tactical_role: "能源出海龙头"
+    tradable: true
+    note: "全球大储龙头，注意拆解海外高毛利大储增量 vs 国内光伏业务拖累及资本供给周期"
+
+  - ts_code: "605117.SH"
+    name: "德业股份"
+    bucket: "energy_export"
+    role: "energy_storage_export"
+    sub_theme: "新兴市场户储逆变器出海"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 20.0
+    tactical_role: "新兴市场高毛利出海"
+    tradable: true
+    note: "高毛利新兴市场户储/逆变器出海龙头"
+
+  - ts_code: "002028.SZ"
+    name: "思源电气"
+    bucket: "energy_export"
+    role: "grid_transformer_export"
+    sub_theme: "国内外电网设备与变压器出海"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 22.0
+    tactical_role: "电网出海机构稳健标"
+    tradable: true
+    note: "国内电力设备与海外电网/变压器出海机构龙头"
+
+  - ts_code: "001270.SZ"
+    name: "铖昌科技"
+    bucket: "commercial_space"
+    role: "space_chip"
+    sub_theme: "星载相控阵T/R芯片"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 30.0
+    tactical_role: "商业航天高弹性芯片"
+    tradable: true
+    note: "星载相控阵T/R芯片核心标的，盯真实发射频次与回款"
+
+  - ts_code: "600118.SH"
+    name: "中国卫星"
+    bucket: "commercial_space"
+    role: "space_platform"
+    sub_theme: "央企小卫星整星制造"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 30.0
+    tactical_role: "商业航天整星对照"
+    tradable: true
+    note: "央企小卫星整星制造旗舰，警惕主题脉冲透支"
+
+  - ts_code: "601899.SH"
+    name: "紫金矿业"
+    bucket: "defensive_dividend"
+    role: "overseas_cyclical"
+    sub_theme: "海外资源权益+金铜顺周期"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 15.0
+    tactical_role: "顺周期资源底仓(盯全球流动性尾险)"
+    tradable: true
+    note: "全球化矿业龙头，扮演海外资源权益+通胀顺周期角色；但全球通缩流动性危机时不能免疫"
+
+  - ts_code: "601919.SH"
+    name: "中远海控"
+    bucket: "defensive_dividend"
+    role: "dividend_cyclical"
+    sub_theme: "高股息红利+全球贸易航运周期"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 10.0
+    tactical_role: "高股息周期(防5Y极限高位拥挤)"
+    tradable: true
+    note: "高现金流高分红周期龙头，牢记2021年业绩新高股价见顶教训与当前5Y高位拥挤风险"
+
+  - ts_code: "600036.SH"
+    name: "招商银行"
+    bucket: "defensive_dividend"
+    role: "domestic_defensive"
+    sub_theme: "境内高股息核心避险"
+    risk_bucket: "B7_能源航天与红利资源"
+    term_pe: 10.0
+    tactical_role: "境内避险压舱石(防高位切风格反杀)"
+    tradable: true
+    note: "零售银行龙头，5Y 100%分位时严禁追高单股，防守优先用红利ETF+现金"

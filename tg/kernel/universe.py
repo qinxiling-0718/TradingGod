@@ -37,6 +37,9 @@ class AssetEntry(BaseModel):
     bucket: str
     role: str
     sub_theme: str = ""
+    risk_bucket: str = ""
+    term_pe: Optional[float] = Field(default=None, gt=0.0)
+    tactical_role: str = ""
     tradable: bool = True
     note: str = ""
 
