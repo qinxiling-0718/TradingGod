@@ -410,7 +410,7 @@ def classify_decoupling_sonar(
     vol_pct_250: Optional[float],
     vs_avwap60: Optional[float],
 ) -> str:
-    """20D independent pricing sonar vs STAR50 (catches pre-earnings/supply-chain decoupling!)."""
+    """20D independent pricing sonar vs CSI500 (000905.SH) — clean mid-cap market water level."""
     if ex20 is None or corr20 is None or pd.isna(ex20) or pd.isna(corr20):
         return "数据不足"
     if corr20 < 0.60 and ex20 <= -8.0:
@@ -631,11 +631,11 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
         sw_ret = sw_close.pct_change(fill_method=None)
         sw_mom60 = sw_close / sw_close.shift(60) - 1.0
 
-        idx_df = get_index_bars(as_of, store, index_codes=["000300.SH", "000688.SH"], start=str(sw_start), end=str(end_d))
+        idx_df = get_index_bars(as_of, store, index_codes=["000300.SH", "000905.SH"], start=str(sw_start), end=str(end_d))
         idx_df["trade_date"] = pd.to_datetime(idx_df["trade_date"])
         idx_p = idx_df.pivot_table(index="trade_date", columns="index_code", values="close", aggfunc="last").sort_index().reindex(close.index).ffill()
         hs300 = idx_p["000300.SH"] if "000300.SH" in idx_p.columns else pd.Series(dtype=float)
-        star50 = idx_p["000688.SH"] if "000688.SH" in idx_p.columns else pd.Series(dtype=float)
+        csi500 = idx_p["000905.SH"] if "000905.SH" in idx_p.columns else pd.Series(dtype=float)
     finally:
         store.close()
 
@@ -645,7 +645,7 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
     fin_pit = fin_all[fin_all["notice_dt"] <= as_of_ts].copy() if not fin_all.empty else pd.DataFrame()
 
     ret = close.pct_change(fill_method=None)
-    star50_ret = star50.pct_change(fill_method=None) if not star50.empty else pd.Series(dtype=float)
+    csi500_ret = csi500.pct_change(fill_method=None) if not csi500.empty else pd.Series(dtype=float)
     sig_dt = close.index[-1]
     sw_cols = set(sw_close.columns)
 
@@ -724,21 +724,21 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
         else:
             washout_stage = "❌仍活跃(>=35%分位)"
 
-        # v3.0: 20D Independent Pricing Decoupling Sonar vs STAR50 (000688.SH)
-        ex20_star, corr20_star = np.nan, np.nan
-        if not star50.empty:
-            st_sub = star50.reindex(s_c.index).ffill()
-            st_r = star50_ret.reindex(s_c.index)
-            if len(s_c) >= 21 and st_sub.iloc[-21] > 0:
+        # v3.1: 20D Independent Pricing Decoupling Sonar vs CSI500 (000905.SH, unbiased mid-cap water level)
+        ex20_500, corr20_500 = np.nan, np.nan
+        if not csi500.empty:
+            bm_sub = csi500.reindex(s_c.index).ffill()
+            bm_r = csi500_ret.reindex(s_c.index)
+            if len(s_c) >= 21 and bm_sub.iloc[-21] > 0:
                 ret20_stk = (cur_c / float(s_c.iloc[-21]) - 1.0) * 100.0
-                ret20_st = (float(st_sub.iloc[-1]) / float(st_sub.iloc[-21]) - 1.0) * 100.0
-                ex20_star = ret20_stk - ret20_st
-                c20 = s_r.tail(20).corr(st_r.tail(20))
+                ret20_bm = (float(bm_sub.iloc[-1]) / float(bm_sub.iloc[-21]) - 1.0) * 100.0
+                ex20_500 = ret20_stk - ret20_bm
+                c20 = s_r.tail(20).corr(bm_r.tail(20))
                 if pd.notna(c20):
-                    corr20_star = float(c20)
+                    corr20_500 = float(c20)
         sonar_label = classify_decoupling_sonar(
-            None if pd.isna(ex20_star) else ex20_star,
-            None if pd.isna(corr20_star) else corr20_star,
+            None if pd.isna(ex20_500) else ex20_500,
+            None if pd.isna(corr20_500) else corr20_500,
             None if pd.isna(vol_pct_250) else vol_pct_250,
             vs_avwap60,
         )
@@ -952,8 +952,8 @@ def build_health_board(as_of: AsOf, refresh_fin: bool = False) -> tuple[dict, pd
             "5日均额(亿)": round(amt_5d_yi, 1) if pd.notna(amt_5d_yi) else np.nan,
             "量/年峰": round(vol_clear, 2) if pd.notna(vol_clear) else np.nan,
             "出清进度": washout_stage,
-            "20D超额科创%": round(ex20_star, 1) if pd.notna(ex20_star) else np.nan,
-            "20D科创相关": round(corr20_star, 2) if pd.notna(corr20_star) else np.nan,
+            "20D超额500%": round(ex20_500, 1) if pd.notna(ex20_500) else np.nan,
+            "20D相关500": round(corr20_500, 2) if pd.notna(corr20_500) else np.nan,
             "独立定价声呐": sonar_label,
             "筹码诊断": "/".join(chip_flags),
             "财报期": fund_info.get("report_period", "无"),
@@ -1049,12 +1049,12 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
 
     lines.append("## 三、黑暗森林四大实战雷达（20D独立声呐 / 拥挤防追高 / 去极值出清进度 / 物理排雷）")
     lines.append("")
-    lines.append(f"1. **📡 20D 独立定价脱钩声呐（先于电话会与公告发现聪明钱脚印）**：")
+    lines.append(f"1. **📡 20D 独立定价脱钩声呐（统一基准：中证500 `000905.SH`，先于电话会与公告发现聪明钱脚印）**：")
     if len(decouple_bad):
         lines.append("   - **🚨 独立脱钩领跌警报（严禁盲目接飞刀，先查供应链/大客户隐忧！）**：")
         for _, r in decouple_bad.iterrows():
             lines.append(
-                f"     - **{r['名称']}**：20D超额科创 `{r['20D超额科创%']:+.1f}%`，20D相关骤降至 `{r['20D科创相关']:.2f}` ｜ {r['赔率赌注']} ｜ 排雷：`{r['排雷红灯']}`"
+                f"     - **{r['名称']}**：20D超额中证500 `{r['20D超额500%']:+.1f}%`，20D相关骤降至 `{r['20D相关500']:.2f}` ｜ {r['赔率赌注']} ｜ 排雷：`{r['排雷红灯']}`"
             )
     if len(decouple_good):
         lines.append("   - **⚡ 独立脱钩走强 / 极度缩量蓄势（重点盯盘清单）**：")
@@ -1062,7 +1062,7 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
             pe_s = f"{r['扣非PE']:.1f}x" if pd.notna(r["扣非PE"]) else "NA"
             cagr_s = f"{r['隐含3Y增速%']:+.1f}%" if pd.notna(r["隐含3Y增速%"]) else "NA"
             lines.append(
-                f"     - **{r['名称']}**（{r['独立定价声呐']}）：20D超额 `{r['20D超额科创%']:+.1f}%` / 相关 `{r['20D科创相关']:.2f}` ｜ 250D量分位 `{r['250D量分位%']:.1f}%` ｜ 扣非PE `{pe_s}` (隐含3Y `{cagr_s}`, {r['赔率赌注']})"
+                f"     - **{r['名称']}**（{r['独立定价声呐']}）：20D超额500 `{r['20D超额500%']:+.1f}%` / 相关 `{r['20D相关500']:.2f}` ｜ 250D量分位 `{r['250D量分位%']:.1f}%` ｜ 扣非PE `{pe_s}` (隐含3Y `{cagr_s}`, {r['赔率赌注']})"
             )
     lines.append("")
 
@@ -1099,11 +1099,11 @@ def render_markdown_report(meta: dict, df: pd.DataFrame) -> str:
     lines.append("")
     lines.append("### 表 A：PCA 同源 β + 5 年位置 + 20D 独立声呐 + 去极值筹码出清")
     lines.append("")
-    lines.append("| 梯队 | 名称 (风险桶) | 原价 | 5Y分位 / 距1Y顶 | PCA同源β集群 | 20D超额科创(相关) & 独立声呐 | 年线 / vs成本60 / 套牢 | 250D量分位 / 中位比 / 日均额 & 出清 | 筹码诊断 |")
+    lines.append("| 梯队 | 名称 (风险桶) | 原价 | 5Y分位 / 距1Y顶 | PCA同源β集群 | 20D超额500(相关) & 独立声呐 | 年线 / vs成本60 / 套牢 | 250D量分位 / 中位比 / 日均额 & 出清 | 筹码诊断 |")
     lines.append("| :--- | :--- | :---: | :---: | :--- | :--- | :---: | :---: | :--- |")
     for _, r in df.iterrows():
-        ex_s = f"{r['20D超额科创%']:+.1f}%" if pd.notna(r["20D超额科创%"]) else "NA"
-        cr_s = f"{r['20D科创相关']:.2f}" if pd.notna(r["20D科创相关"]) else "NA"
+        ex_s = f"{r['20D超额500%']:+.1f}%" if pd.notna(r["20D超额500%"]) else "NA"
+        cr_s = f"{r['20D相关500']:.2f}" if pd.notna(r["20D相关500"]) else "NA"
         lines.append(
             f"| {r['梯队']} | **{r['名称']}** `{r['风险归因桶'][:2]}` | {r['原价']} | "
             f"`{r['5Y分位%']:.0f}%` / `{r['距1Y顶%']:+.0f}%` | {r['PCA同源β集群']} | "
@@ -1151,8 +1151,8 @@ def main():
         print(f"大周期: {m.get('regime_cn')} | 两融: {m.get('margin_gate_cn')} | 平准基金: {nt.get('nt_phase_cn')}")
     print(f"PCA 风险集中度: PC1={pca.get('pc1_pct')}% | 前3因子合计={pca.get('pc3_cum_pct')}% | 同源集群数={len(pca.get('clusters', []))}")
     show_cols = [
-        "梯队", "名称", "风险归因桶", "5Y分位%", "250D量分位%", "20D超额科创%",
-        "20D科创相关", "独立定价声呐", "扣非PE", "隐含3Y增速%", "赔率赌注", "排雷红灯",
+        "梯队", "名称", "风险归因桶", "5Y分位%", "250D量分位%", "20D超额500%",
+        "20D相关500", "独立定价声呐", "扣非PE", "隐含3Y增速%", "赔率赌注", "排雷红灯",
     ]
     pd.set_option("display.max_columns", 30)
     pd.set_option("display.width", 240)

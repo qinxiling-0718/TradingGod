@@ -1047,6 +1047,67 @@ def compute_national_team_frame(
     return out
 
 
+NT_COST_LINE_ETFS: tuple[tuple[str, str], ...] = (
+    ("510300.SH", "沪深300"),
+    ("510500.SH", "中证500"),
+    ("512100.SH", "中证1000"),
+    ("588000.SH", "科创50"),
+    ("159915.SZ", "创业板"),
+)
+
+
+def compute_national_team_cost_lines(etf_share_df: pd.DataFrame) -> list[dict]:
+    """Compute strictly PIT rolling 60D & 120D creation-weighted VWAP cost lines for 5 flagship ETFs."""
+    if etf_share_df is None or etf_share_df.empty:
+        return []
+    df = etf_share_df.copy()
+    df["trade_date"] = pd.to_datetime(df["trade_date"])
+    df["shares"] = pd.to_numeric(df["shares"], errors="coerce")
+    df["close"] = pd.to_numeric(df["close"], errors="coerce")
+    if "net_flow_cny" in df.columns:
+        df["net_flow_cny"] = pd.to_numeric(df["net_flow_cny"], errors="coerce")
+    else:
+        df["net_flow_cny"] = np.nan
+
+    rows: list[dict] = []
+    for code, short_name in NT_COST_LINE_ETFS:
+        sub = (
+            df[df["ts_code"] == code]
+            .drop_duplicates("trade_date", keep="last")
+            .sort_values("trade_date")
+            .copy()
+        )
+        if len(sub) < 10 or sub["close"].dropna().empty:
+            continue
+        sub["dsh"] = sub["shares"].diff()
+        # Fill net_flow_cny from dsh * close if missing
+        sub["flow_cny"] = sub["net_flow_cny"].fillna(sub["dsh"] * sub["close"])
+        cur_px = float(sub["close"].dropna().iloc[-1])
+        last_dt = str(sub["trade_date"].iloc[-1].date())
+
+        rec: dict = {
+            "ts_code": code,
+            "name": short_name,
+            "trade_date": last_dt,
+            "close": round(cur_px, 3),
+        }
+        for win in (60, 120):
+            w = sub.tail(win).dropna(subset=["dsh", "close"])
+            pos = w[w["dsh"] > 0]
+            pos_sum = float(pos["dsh"].sum())
+            if pos_sum > 0:
+                vwap = float((pos["dsh"] * pos["close"]).sum() / pos_sum)
+                diff_pct = (cur_px / vwap - 1.0) * 100.0 if vwap > 0 else np.nan
+            else:
+                vwap, diff_pct = np.nan, np.nan
+            net_yi = float(w["flow_cny"].sum()) / 1e8 if not w.empty else np.nan
+            rec[f"vwap_{win}d"] = None if pd.isna(vwap) else round(vwap, 3)
+            rec[f"vs_{win}d_pct"] = None if pd.isna(diff_pct) else round(diff_pct, 1)
+            rec[f"net_{win}d_yi"] = None if pd.isna(net_yi) else round(net_yi, 1)
+        rows.append(rec)
+    return rows
+
+
 def load_national_team_snapshot(
     store: DuckDBStore,
     as_of: AsOf,
@@ -1218,6 +1279,7 @@ def load_national_team_snapshot(
             "sse_margin_5d": _f(row["sse_margin_5d_yi"], 1),
             "sse_margin_20d": _f(row["sse_margin_20d_yi"], 1),
         },
+        "cost_lines": compute_national_team_cost_lines(etf_share_df),
     }
 
 

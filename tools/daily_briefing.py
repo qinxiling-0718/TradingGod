@@ -376,6 +376,7 @@ def select_daily_spotlight(df: pd.DataFrame, max_items: int = 6) -> tuple[pd.Dat
     tradable = df[df["可交易"]].copy()
     cand = tradable[
         (tradable["排雷红灯"] == "干净")
+        & (~tradable["独立定价声呐"].str.contains("脱钩领跌"))
         & (tradable["赔率赌注"].str.contains("基本面时间赔率|高增兑现赔率"))
         & (
             (tradable["250D量分位%"] < 15.0)
@@ -410,6 +411,23 @@ def select_daily_spotlight(df: pd.DataFrame, max_items: int = 6) -> tuple[pd.Dat
     spotlight = cand.loc[picked_idx].drop(columns=["_dry_rank", "_sonar_rank"]) if picked_idx else cand.head(0)
     red_alerts = df[df["独立定价声呐"].str.contains("脱钩领跌")].copy()
     return spotlight, red_alerts
+
+
+def _format_nt_cost_lines(cost_lines: list[dict[str, Any]], *, use_backticks: bool = False) -> str:
+    """Format 5 flagship broad ETF National Team creation-VWAP deviation (60D/120D) into 1 crisp line."""
+    if not cost_lines:
+        return ""
+    short_label = {"沪深300": "300", "中证500": "500", "中证1000": "1000", "科创50": "科创", "创业板": "创业"}
+    parts: list[str] = []
+    for cl in cost_lines:
+        nm = short_label.get(str(cl.get("name", "")), str(cl.get("name", "")))
+        v60 = cl.get("vs_60d_pct")
+        v120 = cl.get("vs_120d_pct")
+        s60 = f"{v60:+.1f}%" if v60 is not None else "NA"
+        s120 = f"{v120:+.1f}%" if v120 is not None else "NA"
+        val = f"`{s60}/{s120}`" if use_backticks else f"{s60}/{s120}"
+        parts.append(f"{nm} {val}")
+    return " ｜ ".join(parts)
 
 
 def render_daily_brief(
@@ -451,6 +469,9 @@ def render_daily_brief(
             f"- **第五维平准基金**：**{nt.get('nt_phase_cn', '无')}**（降温红灯=`{'🚨是' if nt.get('nt_cooling_alert') else '否'}`，"
             f"宽基申赎 5D=`{fl.get('broad_5d')}`亿 / 60D=`{fl.get('broad_60d')}`亿，上交所两融 5D=`{mb.get('sse_margin_5d')}`亿）"
         )
+        nt_cost_str = _format_nt_cost_lines(nt.get("cost_lines") or [], use_backticks=True)
+        if nt_cost_str:
+            lines.append(f"- **平准五大宽基成本偏离（现价 vs 60D/120D申购VWAP）**：{nt_cost_str}")
     g = tail_risk.get("gold") or {}
     n = tail_risk.get("nasdaq") or {}
     lines.append(
@@ -474,12 +495,12 @@ def render_daily_brief(
     if spotlight.empty:
         lines.append("- 今日无同时满足零排雷、赔率合理且未拥挤的标的，安心持现金观望。")
     else:
-        lines.append("| 标的 (风险桶) | 250D量分位 | 20D超额科创 & 声呐 | 扣非PE → 隐含3Y | 赔率赌注 | 简明关注点 |")
+        lines.append("| 标的 (风险桶) | 250D量分位 | 20D超额500 & 声呐 | 扣非PE → 隐含3Y | 赔率赌注 | 简明关注点 |")
         lines.append("| :--- | :---: | :--- | :---: | :--- | :--- |")
         for _, r in spotlight.iterrows():
             pe_s = f"{r['扣非PE']:.1f}x" if pd.notna(r["扣非PE"]) else "NA"
             imp_s = f"{r['隐含3Y增速%']:+.0f}%" if pd.notna(r["隐含3Y增速%"]) else "—"
-            ex_s = f"{r['20D超额科创%']:+.1f}%" if pd.notna(r["20D超额科创%"]) else "NA"
+            ex_s = f"{r['20D超额500%']:+.1f}%" if pd.notna(r["20D超额500%"]) else "NA"
             lines.append(
                 f"| **{r['名称']}** `{r['风险归因桶'][:2]}` | **`{r['250D量分位%']:.1f}%`** | "
                 f"`{ex_s}` {r['独立定价声呐']} | {pe_s} → `{imp_s}` | {r['赔率赌注']} | {r['CIO战位']} |"
@@ -487,10 +508,10 @@ def render_daily_brief(
     lines.append("")
     if not red_alerts.empty:
         bad_str = "、".join(
-            f"**{r['名称']}**(近20日相对科创50 `{r['20D超额科创%']:+.1f}%`/相关`{r['20D科创相关']:.2f}`)"
+            f"**{r['名称']}**(近20日相对中证500 `{r['20D超额500%']:+.1f}%`/相关`{r['20D相关500']:.2f}`)"
             for _, r in red_alerts.iterrows()
         )
-        lines.append(f"- **🚨 近20日独立脱钩领跌警报（非单日跌幅，严禁盲接飞刀）**：{bad_str}")
+        lines.append(f"- **🚨 近20日独立脱钩领跌警报（相对中证500，非单日跌幅，严禁盲接飞刀）**：{bad_str}")
         lines.append("")
 
     # ── Module 3: Today's New Overnight Changes (Strict Delta) ──
@@ -544,10 +565,13 @@ def build_feishu_card(
     g = tail_risk.get("gold") or {}
     n = tail_risk.get("nasdaq") or {}
 
+    nt_cost_card = _format_nt_cost_lines(nt.get("cost_lines") or [], use_backticks=False)
+    nt_cost_line = f"**平准成本(60D/120D)**：{nt_cost_card}\n" if nt_cost_card else ""
     macro_md = (
         f"**大周期**：{m.get('regime_cn', '未知')} ｜ **两融**：{m.get('margin_gate_cn', '未知')}\n"
         f"**四维分**：趋势 {f.get('S_trend', 0):.2f} / 赔率 {f.get('S_odds', 0):.2f} / 刹车 {f.get('S_brake', 0):.2f} / 风格 {f.get('S_style', 0):.2f}\n"
         f"**平准基金**：{nt.get('nt_phase_cn', '无')} (5D {fl.get('broad_5d')}亿 / 60D {fl.get('broad_60d')}亿 ｜ 两融5D {mb.get('sse_margin_5d')}亿)\n"
+        f"{nt_cost_line}"
         f"**全球尾险**：{tail_risk['alert_level']} (US10Y {tail_risk['us_10y']}% / 黄金1Y {g.get('dd_1y_pct')}% / 纳指1Y {n.get('dd_1y_pct')}%)\n"
         f"**底座参考**：A股 {alloc.get('a_share_total', 0):.0%} ｜ 全球锚 {alloc.get('global_anchor_total', 0):.0%} ｜ 现金 {alloc.get('cash', 0):.0%}"
     )
@@ -555,15 +579,15 @@ def build_feishu_card(
     spot_lines = []
     for _, r in spotlight.iterrows():
         pe_s = f"{r['扣非PE']:.0f}x" if pd.notna(r["扣非PE"]) else "NA"
-        ex_s = f"{r['20D超额科创%']:+.1f}%" if pd.notna(r["20D超额科创%"]) else "NA"
+        ex_s = f"{r['20D超额500%']:+.1f}%" if pd.notna(r["20D超额500%"]) else "NA"
         spot_lines.append(
             f"• **{r['名称']}**({r['风险归因桶'][:2]}) 量分位 {r['250D量分位%']:.0f}% ｜ "
-            f"近20日相对科创 {ex_s} ({r['独立定价声呐']}) ｜ PE {pe_s}({r['赔率赌注']})"
+            f"近20日相对500 {ex_s} ({r['独立定价声呐']}) ｜ PE {pe_s}({r['赔率赌注']})"
         )
     spot_md = "\n".join(spot_lines) if spot_lines else "今日无满足条件的精选标，现金观望。"
     if not red_alerts.empty:
-        spot_md += "\n🚨 **近20日脱钩跑输警报（相对科创50，非单日）**：" + "、".join(
-            f"{r['名称']}(20D超额{r['20D超额科创%']:+.1f}%)" for _, r in red_alerts.iterrows()
+        spot_md += "\n🚨 **近20日脱钩跑输警报（相对中证500，非单日）**：" + "、".join(
+            f"{r['名称']}(20D超额{r['20D超额500%']:+.1f}%)" for _, r in red_alerts.iterrows()
         )
 
     delta_lines = []

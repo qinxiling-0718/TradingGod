@@ -128,6 +128,7 @@ positions:
     assert Path(res["report_path"]).exists()
     assert len(res["holding_audits"]) == 2
     assert "一、本周复盘" in res["weekly_body"]
+    assert "平准基金五大宽基实时申购成本线" in res["weekly_body"]
     assert "二、更大节点定位" in res["weekly_body"]
     assert "三、当前持仓逐笔体检" in res["weekly_body"]
     assert "四、下周精确买卖建议" in res["weekly_body"]

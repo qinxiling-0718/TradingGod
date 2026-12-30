@@ -30,6 +30,7 @@ from tg.kernel.store import DuckDBStore
 from tg.kernel.universe import load_universe
 from tools.daily_briefing import (
     DEFAULT_OUT_DIR as DEFAULT_DAILY_OUT_DIR,
+    _format_nt_cost_lines,
     compute_global_tail_risk,
     load_cn_trade_dates,
     resolve_briefing_as_of,
@@ -260,7 +261,9 @@ def evaluate_holding_stage(
     if "放量破20日线派发" in chip and pos.sleeve == "right_offense":
         exit_reasons.append("右侧仓位触发放量破20日线派发信号")
     if "脱钩领跌" in sonar and pos.sleeve == "right_offense":
-        exit_reasons.append(f"触发20D独立脱钩领跌({board_row.get('20D超额科创%'):+.1f}%)")
+        ex500 = board_row.get("20D超额500%")
+        ex_txt = f"{ex500:+.1f}%" if ex500 is not None and pd.notna(ex500) else "NA"
+        exit_reasons.append(f"触发20D相对中证500独立脱钩领跌({ex_txt})")
     if exit_reasons:
         return {
             "verdict": "🛑 触发离场 (EXIT)",
@@ -290,7 +293,9 @@ def evaluate_holding_stage(
     # 3. HOLD_TIGHT_STOP triggers
     tight_reasons = []
     if "脱钩领跌" in sonar:
-        tight_reasons.append(f"左侧侦察标触发20D独立脱钩领跌({board_row.get('20D超额科创%'):+.1f}%)，严禁补仓并紧盯止损")
+        ex500 = board_row.get("20D超额500%")
+        ex_txt = f"{ex500:+.1f}%" if ex500 is not None and pd.notna(ex500) else "NA"
+        tight_reasons.append(f"左侧侦察标触发20D相对中证500独立脱钩领跌({ex_txt})，严禁补仓并紧盯止损")
     if "缩量破20日线洗盘" in chip:
         tight_reasons.append("缩量破20日线洗盘中，盯紧3日内能否收回")
     if pct_5y >= 95.0 and pos.sleeve == "defensive":
@@ -535,6 +540,23 @@ def render_weekly_report(
     lines.append(
         f"- **本周平准基金与两融账本**：宽基 ETF 本周 5D 净申赎 **`{fl.get('broad_5d')}` 亿**（20D `{fl.get('broad_20d')}` 亿 / 60D `{fl.get('broad_60d')}` 亿；其中 20D 沪深300 `{fl.get('hs300_20d')}` 亿、科创 `{fl.get('star_20d')}` 亿、创业板 `{fl.get('chinext_20d')}` 亿）；第二棒上交所两融 5D **`{mb.get('sse_margin_5d')}` 亿**（20D `{mb.get('sse_margin_20d')}` 亿）。"
     )
+    cost_lines = nt.get("cost_lines") or []
+    if cost_lines:
+        lines.append("")
+        lines.append("### 平准基金五大宽基实时申购成本线（现价 vs 60D/120D 申购 VWAP）")
+        lines.append("")
+        lines.append("| 旗舰宽基 ETF | 现价 | 60D 申购成本 | 现价 vs 60D | 120D 申购成本 | 现价 vs 120D | 120D 累计净申赎 |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: |")
+        for cl in cost_lines:
+            v60 = f"{cl['vwap_60d']:.3f}" if cl.get("vwap_60d") is not None else "NA"
+            d60 = f"`{cl['vs_60d_pct']:+.1f}%`" if cl.get("vs_60d_pct") is not None else "NA"
+            v120 = f"{cl['vwap_120d']:.3f}" if cl.get("vwap_120d") is not None else "NA"
+            d120 = f"`{cl['vs_120d_pct']:+.1f}%`" if cl.get("vs_120d_pct") is not None else "NA"
+            n120 = f"`{cl['net_120d_yi']:+.1f}亿`" if cl.get("net_120d_yi") is not None else "NA"
+            lines.append(
+                f"| **{cl['name']}** `{cl['ts_code'][:6]}` | {cl['close']:.3f} | {v60} | {d60} | {v120} | {d120} | {n120} |"
+            )
+        lines.append("")
     top_sw_s = "、".join(f"{k}(`{v:+.1f}%`)" for k, v in recap["sw_top5"])
     bot_sw_s = "、".join(f"{k}(`{v:+.1f}%`)" for k, v in recap["sw_bot5"])
     lines.append(f"- **31 申万行业周分化**：领涨 Top5：{top_sw_s} ｜ 领跌 Bottom5：{bot_sw_s}")
@@ -673,8 +695,11 @@ def build_weekly_feishu_card(
     template = "red" if (tail_risk.get("alert_code") == "TAIL_RISK_RED" or nt.get("nt_cooling_alert")) else "blue"
 
     bench_md = " ｜ ".join(f"{b['名称']} {b['本周5D%']:+.1f}%" for b in recap["benchmarks"][:6])
+    nt_cost_card = _format_nt_cost_lines(nt.get("cost_lines") or [], use_backticks=False)
+    nt_cost_line = f"**平准成本(60D/120D)**：{nt_cost_card}\n" if nt_cost_card else ""
     node_md = (
         f"**大周期**：{m.get('regime_cn')} ｜ **平准基金**：{nt.get('nt_phase_cn')}\n"
+        f"{nt_cost_line}"
         f"**全球尾险**：{tail_risk['alert_level']} (US10Y {tail_risk['us_10y']}% / 黄金1Y {tail_risk.get('gold', {}).get('dd_1y_pct')}%)\n"
         f"**本周宽基**：{bench_md}"
     )

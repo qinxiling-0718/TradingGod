@@ -239,4 +239,27 @@ def test_live_core41_health_board_v3_invariants():
     md = render_markdown_report(meta, df)
     assert "PCA 隐含同源 β 集群透视" in md
     assert "20D 独立定价脱钩声呐" in md
+    assert "中证500" in md
     assert "Mauboussin 价格反推" in md
+    assert "20D超额500%" in df.columns
+    nt_costs = (meta["macro"].get("national_team") or {}).get("cost_lines") or []
+    assert len(nt_costs) == 5
+
+
+def test_compute_national_team_cost_lines_synthetic():
+    from tg.kernel.regime import compute_national_team_cost_lines
+
+    dates = pd.bdate_range("2026-10-01", periods=15)
+    # Day 0: 100 shares @ 4.00; Day 1: +100 shares @ 4.00; Day 2: +300 shares @ 4.40 -> VWAP = (100*4.0+300*4.4)/400 = 4.30
+    shares = [100.0] + [200.0] + [500.0] * 13
+    closes = [4.0, 4.0, 4.4] + [4.3] * 11 + [4.085]  # last close 4.085 = -5.0% below 4.30!
+    df = pd.DataFrame({
+        "ts_code": ["510300.SH"] * 15,
+        "trade_date": dates,
+        "shares": shares,
+        "close": closes,
+    })
+    out = compute_national_team_cost_lines(df)
+    assert len(out) == 1
+    assert out[0]["vwap_60d"] == pytest.approx(4.30, abs=0.001)
+    assert out[0]["vs_60d_pct"] == pytest.approx(-5.0, abs=0.1)

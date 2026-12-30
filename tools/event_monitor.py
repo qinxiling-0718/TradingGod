@@ -297,11 +297,11 @@ def fetch_notice_text(
     art_code: str,
     *,
     max_chars: int = 1600,
-    max_pages: int = 2,
+    max_pages: int = 4,
     timeout: int = 10,
     session: Optional[requests.Session] = None,
 ) -> str:
-    """Fetch and clean the substantive text body of an Eastmoney announcement (up to 2 pages for IR Q&A)."""
+    """Fetch and clean the substantive text body of an Eastmoney announcement (up to 4 pages for giant IR rosters)."""
     if not art_code:
         return ""
     http = session or requests.Session()
@@ -458,7 +458,7 @@ def _extract_l1_snapshot(row: dict[str, Any]) -> dict[str, Any]:
         "pe_deduct": _num("扣非PE"),
         "implied_3y_cagr_pct": _num("隐含3Y增速%"),
         "vol_pct_250d": _num("250D量分位%"),
-        "excess_20d_vs_star50_pct": _num("20D超额科创%"),
+        "excess_20d_vs_csi500_pct": _num("20D超额500%"),
         "sonar": str(row.get("独立定价声呐") or ""),
         "minefield": str(row.get("排雷红灯") or "干净"),
         "odds_bet": str(row.get("赔率赌注") or ""),
@@ -520,7 +520,7 @@ def build_deepseek_messages(
         blocks.append(f"预设核心逻辑与证伪红线：{p.get('redline_note')}")
         blocks.append(
             f"L1快照：扣非PE={s.get('pe_deduct')}x, 隐含3Y={s.get('implied_3y_cagr_pct')}%, "
-            f"250D量分位={s.get('vol_pct_250d')}%, 20D相对科创超额={s.get('excess_20d_vs_star50_pct')}%, "
+            f"250D量分位={s.get('vol_pct_250d')}%, 20D相对中证500超额={s.get('excess_20d_vs_csi500_pct')}%, "
             f"声呐={s.get('sonar')}, 排雷={s.get('minefield')}"
         )
         if t.get("no_public_notice_7d"):
@@ -623,7 +623,7 @@ def _build_fallback_items(triggers: list[dict[str, Any]]) -> list[dict[str, str]
                 "event_type": t["category"],
                 "evidence_grade": "E4无公告待查",
                 "redline_status": "警惕",
-                "fact": "近7日无重大公开公告，盘面触发20D相对科创50脱钩领跌",
+                "fact": "近7日无重大公开公告，盘面触发20D相对中证500脱钩领跌",
                 "check": sanitize_no_backticks(t["profile"].get("redline_note") or "")[:45],
             })
         else:

@@ -8,24 +8,24 @@
 #       defensive     : 防守避险个股（单票上限 <= 20%，盯5Y高位拥挤）
 #   - 当前若为全现金观望，保持 positions: [] 即可；需要体检真实持仓时取消下方示例注释并填入真实成本与仓位。
 
-updated_at: "2026-12-29"
-cash_pct: 1.00
+updated_at: "2026-12-30"
+cash_pct: 0.60
 
-positions: []
-  # 示例格式（填入真实持仓时取消注释）：
-  # - ts_code: "510880.SH"
-  #   name: "红利ETF"
-  #   sleeve: "core_base"
-  #   weight_pct: 0.30
-  #   avg_cost: 3.12
-  #   entry_date: "2026-11-15"
-  #   stop_loss_pct: -0.08
-  #   note: "底座防守底仓"
-  # - ts_code: "300054.SZ"
-  #   name: "鼎龙股份"
-  #   sleeve: "left_scout"
-  #   weight_pct: 0.04
-  #   avg_cost: 56.51
-  #   entry_date: "2026-12-29"
-  #   stop_loss_pct: -0.12
-  #   note: "左侧极轻侦察试探仓"
+positions:
+  - ts_code: "688222.SH"
+    name: "成都先导"
+    sleeve: "right_offense"
+    weight_pct: 0.20
+    avg_cost: 33.50
+    entry_date: "2026-12-30"
+    stop_loss_pct: -0.10
+    note: "B6 AI制药独立趋势仓（CIO人脑反制量化小右侧拥挤，沿国家队地板提前占座；硬防线30.50元）"
+
+  - ts_code: "688120.SH"
+    name: "华海清科"
+    sleeve: "left_scout"
+    weight_pct: 0.20
+    avg_cost: 198.00
+    entry_date: "2026-12-30"
+    stop_loss_pct: -0.10
+    note: "B2 半导体设备仓（硬防线190.0元=失守年线；后续考虑切换为鼎龙股份或科创50ETF）"

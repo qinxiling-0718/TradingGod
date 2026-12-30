@@ -122,6 +122,7 @@ def test_live_lean_daily_briefing_and_feishu_card_payload(tmp_path: Path):
     meta, df = build_health_board(AsOf.parse("2026-12-29"), refresh_fin=False)
     spotlight, _ = select_daily_spotlight(df, max_items=6)
     assert len(spotlight) <= 6
+    assert not spotlight["独立定价声呐"].str.contains("脱钩领跌").any()
     # Verify non-independent PCA clusters are deduplicated in daily spotlight
     non_indep = [c for c in spotlight["集群ID"].tolist() if c != "独立"]
     assert len(non_indep) == len(set(non_indep))
@@ -130,7 +131,10 @@ def test_live_lean_daily_briefing_and_feishu_card_payload(tmp_path: Path):
     assert card["msg_type"] == "interactive"
     assert card["card"]["header"]["template"] in {"red", "orange", "green"}
     assert len(card["card"]["elements"]) >= 4
-    assert "`" not in json.dumps(card, ensure_ascii=False)
+    card_json = json.dumps(card, ensure_ascii=False)
+    assert "`" not in card_json
+    assert "平准成本(60D/120D)" in card_json
+    assert "20D超额500%" in df.columns
 
     # Also verify populated overnight delta strips backticks cleanly for Feishu Card v1 markdown
     rich_delta = {
