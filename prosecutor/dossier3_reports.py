@@ -527,17 +527,136 @@ def audit_macro_and_nt_episodes(
 # ── 4. Indictment 3.3: Blind Cross-Pool Trial of Daily/Weekly Stock Rules ──
 
 
-def _pit_fundamental_snapshot_for_stock(
+def _precompute_quarterly_snapshots(
     sub_fin_all: pd.DataFrame,
+) -> list[dict[str, Any]]:
+    """Precompute PIT fundamental metrics at each quarterly filing row once per stock (~28 rows)."""
+    if sub_fin_all.empty:
+        return []
+    import inspect
+
+    sub_sorted = sub_fin_all.sort_values("report_dt").reset_index(drop=True)
+    rev_col = (
+        "TOTALOPERATEREVE"
+        if "TOTALOPERATEREVE" in sub_sorted.columns and sub_sorted["TOTALOPERATEREVE"].notna().any()
+        else "TOTAL_OPERATE_INCOME"
+    )
+    np_col = (
+        "MAIN_NP"
+        if "MAIN_NP" in sub_sorted.columns and sub_sorted["MAIN_NP"].notna().any()
+        else "PARENT_NETPROFIT"
+    )
+
+    snaps: list[dict[str, Any]] = []
+    ar_by_period: dict[pd.Timestamp, float] = {}
+    inv_d_by_period: dict[pd.Timestamp, float] = {}
+
+    for k in range(len(sub_sorted)):
+        sub = sub_sorted.iloc[: k + 1]
+        last = sub.iloc[-1]
+        rep_dt = pd.Timestamp(last["report_dt"])
+        not_dt = pd.Timestamp(last["notice_dt"])
+
+        ttm_rev = _compute_ttm_from_ytd(sub, rev_col)
+        ttm_np = _compute_ttm_from_ytd(sub, np_col)
+        ttm_ded = _compute_ttm_from_ytd(sub, "KCFJCXSYJLR")
+        ttm_ocf = _compute_ttm_from_ytd(sub, "NETCASH_OPERATE")
+
+        ttm_rev_yi = (ttm_rev / 1e8) if ttm_rev is not None else None
+        ttm_np_yi = (ttm_np / 1e8) if ttm_np is not None else None
+        ttm_ded_yi = (ttm_ded / 1e8) if ttm_ded is not None else None
+        ttm_ocf_yi = (ttm_ocf / 1e8) if ttm_ocf is not None else None
+
+        ar_v = (
+            float(last["ACCOUNTS_RECE"]) / 1e8
+            if ("ACCOUNTS_RECE" in last.index and pd.notna(last["ACCOUNTS_RECE"]))
+            else None
+        )
+        ar_rev_pct = (ar_v / ttm_rev_yi * 100.0) if (ar_v is not None and ttm_rev_yi and ttm_rev_yi > 0) else None
+        inv_v = (
+            float(last["INVENTORY"]) / 1e8
+            if ("INVENTORY" in last.index and pd.notna(last["INVENTORY"]))
+            else None
+        )
+        inv_rev_pct = (inv_v / ttm_rev_yi * 100.0) if (inv_v is not None and ttm_rev_yi and ttm_rev_yi > 0) else None
+        inv_days = float(last["CHZZTS"]) if ("CHZZTS" in last.index and pd.notna(last["CHZZTS"])) else None
+        ded_yoy = float(last["KCFJCXSYJLRTZ"]) if ("KCFJCXSYJLRTZ" in last.index and pd.notna(last["KCFJCXSYJLRTZ"])) else None
+        rev_yoy = float(last["YSTZ"]) if ("YSTZ" in last.index and pd.notna(last["YSTZ"])) else None
+        gm = float(last["XSMLL"]) if ("XSMLL" in last.index and pd.notna(last["XSMLL"])) else None
+        prev_yr_dt = pd.Timestamp(rep_dt.year - 1, rep_dt.month, rep_dt.day)
+        prev_gm_rows = sub[sub["report_dt"] == prev_yr_dt]
+        d_gm_yoy = (
+            (gm - float(prev_gm_rows.iloc[-1]["XSMLL"]))
+            if (gm is not None and not prev_gm_rows.empty and pd.notna(prev_gm_rows.iloc[-1].get("XSMLL")))
+            else None
+        )
+
+        if ar_rev_pct is not None:
+            ar_by_period[rep_dt] = ar_rev_pct
+        if inv_days is not None:
+            inv_d_by_period[rep_dt] = inv_days
+        ar_rev_yoy_chg = (
+            (ar_rev_pct - ar_by_period[prev_yr_dt])
+            if (ar_rev_pct is not None and prev_yr_dt in ar_by_period)
+            else None
+        )
+        inv_days_yoy_chg = (
+            (inv_days - inv_d_by_period[prev_yr_dt])
+            if (inv_days is not None and prev_yr_dt in inv_d_by_period)
+            else None
+        )
+
+        ocf_np = (ttm_ocf_yi / ttm_np_yi) if (ttm_ocf_yi is not None and ttm_np_yi and ttm_np_yi > 0) else None
+        is_mirage, mirage_note = detect_mirage_pe(sub)
+        pub_name = str(last.get("PUBLISHNAME", "") or "")
+        static_sw = (
+            "计算机"
+            if any(w in pub_name for w in ("软件", "计算机", "IT", "互联网"))
+            else ("传媒" if ("传媒" in pub_name or "游戏" in pub_name) else "其他")
+        )
+
+        snaps.append(
+            {
+                "notice_dt": not_dt,
+                "sub_df": sub,
+                "ttm_rev_yi": ttm_rev_yi,
+                "ttm_np_yi": ttm_np_yi,
+                "ttm_ded_yi": ttm_ded_yi,
+                "ttm_ocf_yi": ttm_ocf_yi,
+                "ar_rev_pct": ar_rev_pct,
+                "ar_rev_yoy_chg": ar_rev_yoy_chg,
+                "inv_rev_pct": inv_rev_pct,
+                "inv_days": inv_days,
+                "inv_days_yoy_chg": inv_days_yoy_chg,
+                "ded_yoy": ded_yoy,
+                "rev_yoy": rev_yoy,
+                "gm": gm,
+                "d_gm_yoy": d_gm_yoy,
+                "ocf_np": ocf_np,
+                "is_mirage": is_mirage,
+                "mirage_note": mirage_note,
+                "static_sw": static_sw,
+            }
+        )
+    # Sort strictly by notice_dt (keeping latest report_dt when multiple reports share a notice_dt)
+    snaps.sort(key=lambda x: x["notice_dt"])
+    del inspect
+    return snaps
+
+
+def _pit_fundamental_snapshot_from_cache(
+    snaps: list[dict[str, Any]],
+    notice_arr: np.ndarray,
     dt: pd.Timestamp,
     cur_raw: float,
     shares_yi: Optional[float],
     term_pe: float,
     risk_bucket: str,
     tradable: bool,
+    mf_param_names: set[str],
 ) -> dict[str, Any]:
-    """Strictly PIT fundamental, Mauboussin & minefield evaluation as of date `dt`."""
-    if sub_fin_all.empty:
+    """O(log Q) lookup of precomputed PIT quarterly snapshot at date `dt`."""
+    if not snaps:
         return {
             "has_fin": False,
             "pe_ded": np.nan,
@@ -549,8 +668,8 @@ def _pit_fundamental_snapshot_for_stock(
             "clean_mine": True,
             "software_ar_mine": False,
         }
-    sub = sub_fin_all[sub_fin_all["notice_dt"] <= dt]
-    if sub.empty:
+    pos = int(np.searchsorted(notice_arr, dt.to_datetime64(), side="right")) - 1
+    if pos < 0:
         return {
             "has_fin": False,
             "pe_ded": np.nan,
@@ -563,46 +682,11 @@ def _pit_fundamental_snapshot_for_stock(
             "software_ar_mine": False,
         }
 
-    last = sub.iloc[-1]
-    rev_col = (
-        "TOTALOPERATEREVE"
-        if "TOTALOPERATEREVE" in sub.columns and sub["TOTALOPERATEREVE"].notna().any()
-        else "TOTAL_OPERATE_INCOME"
-    )
-    np_col = (
-        "MAIN_NP"
-        if "MAIN_NP" in sub.columns and sub["MAIN_NP"].notna().any()
-        else "PARENT_NETPROFIT"
-    )
-    ttm_rev = _compute_ttm_from_ytd(sub, rev_col)
-    ttm_np = _compute_ttm_from_ytd(sub, np_col)
-    ttm_ded = _compute_ttm_from_ytd(sub, "KCFJCXSYJLR")
-    ttm_ocf = _compute_ttm_from_ytd(sub, "NETCASH_OPERATE")
-
-    ttm_rev_yi = (ttm_rev / 1e8) if ttm_rev is not None else None
-    ttm_np_yi = (ttm_np / 1e8) if ttm_np is not None else None
-    ttm_ded_yi = (ttm_ded / 1e8) if ttm_ded is not None else None
-    ttm_ocf_yi = (ttm_ocf / 1e8) if ttm_ocf is not None else None
-
-    ar_v = (
-        float(last["ACCOUNTS_RECE"]) / 1e8
-        if ("ACCOUNTS_RECE" in last.index and pd.notna(last["ACCOUNTS_RECE"]))
-        else None
-    )
-    ar_rev_pct = (ar_v / ttm_rev_yi * 100.0) if (ar_v is not None and ttm_rev_yi and ttm_rev_yi > 0) else None
-    inv_v = (
-        float(last["INVENTORY"]) / 1e8
-        if ("INVENTORY" in last.index and pd.notna(last["INVENTORY"]))
-        else None
-    )
-    inv_rev_pct = (inv_v / ttm_rev_yi * 100.0) if (inv_v is not None and ttm_rev_yi and ttm_rev_yi > 0) else None
-    inv_days = float(last["CHZZTS"]) if ("CHZZTS" in last.index and pd.notna(last["CHZZTS"])) else None
-    ded_yoy = float(last["KCFJCXSYJLRTZ"]) if ("KCFJCXSYJLRTZ" in last.index and pd.notna(last["KCFJCXSYJLRTZ"])) else None
-    ocf_np = (ttm_ocf_yi / ttm_np_yi) if (ttm_ocf_yi is not None and ttm_np_yi and ttm_np_yi > 0) else None
-    is_mirage, mirage_note = detect_mirage_pe(sub)
-
-    pub_name = str(last.get("PUBLISHNAME", "") or "")
-    static_sw = "计算机" if any(k in pub_name for k in ("软件", "计算机", "IT", "互联网")) else ("传媒" if "传媒" in pub_name or "游戏" in pub_name else "其他")
+    q = snaps[pos]
+    ttm_ded_yi = q["ttm_ded_yi"]
+    ocf_np = q["ocf_np"]
+    ded_yoy = q["ded_yoy"]
+    is_mirage = q["is_mirage"]
 
     mv_yi = (cur_raw * shares_yi) if (np.isfinite(cur_raw) and shares_yi and shares_yi > 0) else None
     pe_ded = (mv_yi / ttm_ded_yi) if (mv_yi and ttm_ded_yi and ttm_ded_yi > 0) else None
@@ -615,19 +699,33 @@ def _pit_fundamental_snapshot_for_stock(
     odds_lo = classify_odds_bet(pe_ded, imp_lo, ded_yoy, ocf_np, is_mirage, ttm_ded_yi)
     odds_hi = classify_odds_bet(pe_ded, imp_hi, ded_yoy, ocf_np, is_mirage, ttm_ded_yi)
 
-    mfs = evaluate_minefields(
-        risk_bucket=risk_bucket,
-        static_sw=static_sw,
-        ar_rev_pct=ar_rev_pct,
-        inv_days=inv_days,
-        inv_rev_pct=inv_rev_pct,
-        ocf_np=ocf_np,
-        ttm_ocf_yi=ttm_ocf_yi,
-        ttm_ded_yi=ttm_ded_yi,
-        is_mirage=is_mirage,
-        mirage_note=mirage_note,
-        tradable=tradable,
-    )
+    mf_kwargs: dict[str, Any] = {
+        "risk_bucket": risk_bucket,
+        "static_sw": q["static_sw"],
+        "ar_rev_pct": q["ar_rev_pct"],
+        "inv_days": q["inv_days"],
+        "inv_rev_pct": q["inv_rev_pct"],
+        "ocf_np": ocf_np,
+        "ttm_ocf_yi": q["ttm_ocf_yi"],
+        "ttm_ded_yi": ttm_ded_yi,
+        "is_mirage": is_mirage,
+        "mirage_note": q["mirage_note"],
+        "tradable": tradable,
+    }
+    optional_extras = {
+        "rev_yoy": q["rev_yoy"],
+        "ded_yoy": ded_yoy,
+        "gm": q["gm"],
+        "d_gm_yoy": q["d_gm_yoy"],
+        "ar_rev_yoy_chg": q["ar_rev_yoy_chg"],
+        "inv_days_yoy_chg": q["inv_days_yoy_chg"],
+        "sub_fin": q["sub_df"],
+    }
+    for ek, ev in optional_extras.items():
+        if ek in mf_param_names:
+            mf_kwargs[ek] = ev
+
+    mfs = evaluate_minefields(**mf_kwargs)
     return {
         "has_fin": True,
         "pe_ded": pe_ded,
@@ -638,7 +736,7 @@ def _pit_fundamental_snapshot_for_stock(
         "minefields": mfs,
         "clean_mine": len(mfs) == 0,
         "software_ar_mine": any("软件应收雷" in x for x in mfs),
-        "ar_rev_pct": ar_rev_pct,
+        "ar_rev_pct": q["ar_rev_pct"],
     }
 
 
@@ -662,11 +760,19 @@ def build_historical_rule_panel(
     ]
     sample_indices = valid_idx[::sample_step_days]
 
+    import inspect
+
+    mf_param_names = set(inspect.signature(evaluate_minefields).parameters.keys())
     meta_map = pool.meta.set_index("ts_code").to_dict("index")
-    fin_by_code: dict[str, pd.DataFrame] = {}
+    snaps_by_code: dict[str, list[dict[str, Any]]] = {}
+    notice_arr_by_code: dict[str, np.ndarray] = {}
     if not pool.fin_pit.empty:
         for tc, grp in pool.fin_pit.groupby("ts_code"):
-            fin_by_code[str(tc)] = grp.sort_values("report_dt")
+            sn = _precompute_quarterly_snapshots(grp)
+            snaps_by_code[str(tc)] = sn
+            notice_arr_by_code[str(tc)] = np.array(
+                [x["notice_dt"].to_datetime64() for x in sn], dtype="datetime64[ns]"
+            )
 
     # Precompute split-adjusted shares for core41 (where shares_yi is static 2026 total shares)
     # adj_ratio_t = (adj_close_t / raw_close_t) / (adj_close_end / raw_close_end)
@@ -762,14 +868,16 @@ def build_historical_rule_panel(
                     # Approximate split-corrected share count
                     sh_pit = sh_raw * (af_now / float(latest_af[tc]))
 
-            fin_snap = _pit_fundamental_snapshot_for_stock(
-                fin_by_code.get(tc, pd.DataFrame()),
+            fin_snap = _pit_fundamental_snapshot_from_cache(
+                snaps_by_code.get(tc, []),
+                notice_arr_by_code.get(tc, np.empty(0, dtype="datetime64[ns]")),
                 dt,
                 cur_raw,
                 sh_pit,
                 float(m_info.get("term_pe", 25.0)),
                 str(m_info.get("risk_bucket", "")),
                 True,
+                mf_param_names,
             )
             # Also check static-share PE distortion on core41
             pe_static_sh = np.nan

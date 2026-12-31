@@ -25,6 +25,7 @@ from prosecutor.dossier3_reports import (
     interrogate_live_cross_section,
 )
 from prosecutor.loader import load_macro_market_bundle, load_stock_pool_bundle
+from prosecutor.recheck import render_recheck_markdown, run_all_rechecks
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPORT_DIR = PROJECT_ROOT / "reports" / "prosecutor"
@@ -351,6 +352,23 @@ def cmd_trial(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recheck(args: argparse.Namespace) -> int:
+    rep = run_all_rechecks(as_of_str=args.as_of)
+    md = render_recheck_markdown(rep)
+    print(md)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tag = args.as_of.replace("-", "")
+    out_md = out_dir / f"recheck_{tag}.md"
+    out_json = out_dir / f"recheck_{tag}.json"
+    out_md.write_text(md, encoding="utf-8")
+    out_json.write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[PROSECUTOR] Recheck saved -> {out_md}")
+    if args.strict and not rep["all_passed"]:
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="prosecutor",
@@ -378,6 +396,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--mc-trials", type=int, default=200)
     p_tr.add_argument("--out-dir", default=str(DEFAULT_REPORT_DIR))
     p_tr.set_defaults(func=cmd_trial)
+
+    p_rc = sub.add_parser("recheck", help="Run RX-01..RX-06 automated remediation efficacy verification")
+    p_rc.add_argument("--as-of", default="2026-12-30")
+    p_rc.add_argument("--strict", action="store_true", help="Exit with code 1 unless all RX checks pass")
+    p_rc.add_argument("--out-dir", default=str(DEFAULT_REPORT_DIR))
+    p_rc.set_defaults(func=cmd_recheck)
     return p
 
 

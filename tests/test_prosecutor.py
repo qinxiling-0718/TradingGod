@@ -13,6 +13,7 @@ from prosecutor.dossier3_reports import (
     _evaluate_episodes_forward,
     _summarize_rule_mask,
 )
+from prosecutor.recheck import AssayCheckResult, render_recheck_markdown
 
 
 def test_unbiased_control_sampler_excludes_core_and_stratifies_deterministically():
@@ -128,3 +129,29 @@ def test_cli_parser_and_live_markdown_renderer():
     )
     assert "CRITICAL" in md
     assert "药明康德" in md
+
+    rc_args = parser.parse_args(["recheck", "--as-of", "2026-12-30", "--strict"])
+    assert rc_args.cmd == "recheck"
+    assert rc_args.strict is True
+
+    rc_md = render_recheck_markdown(
+        {
+            "as_of": "2026-12-30",
+            "total_checks": 1,
+            "passed_checks": 0,
+            "failed_checks": 1,
+            "all_passed": False,
+            "checks": [
+                AssayCheckResult(
+                    check_id="RX01_TEST",
+                    rx_group="RX-01",
+                    title="Test Gate",
+                    passed=False,
+                    detail="failed on baseline",
+                ).to_dict()
+            ],
+        }
+    )
+    assert "RX01_TEST" in rc_md
+    assert "FAIL" in rc_md
+
