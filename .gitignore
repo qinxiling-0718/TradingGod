@@ -54,6 +54,17 @@ reports/daily/
 reports/weekly/
 reports/prosecutor/
 
+# Research records, including drafts, identities, account inputs and replays.
+# Only the reusable guides and blank card templates belong in docs.
+/local_research/
+/reports/paper/
+/docs/market-behavior/*
+!/docs/market-behavior/README.md
+!/docs/market-behavior/attention-cards.md
+!/docs/market-behavior/cards.md
+/docs/reviews/stock_cards_*.md
+/docs/reviews/replay_stock_cards.py
+
 # Temp files
 /tmp/
 *.tmp

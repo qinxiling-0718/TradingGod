@@ -1,0 +1,4 @@
+interface:
+  display_name: "TradingGod A 股模拟投资者"
+  short_description: "独立管理百万元模拟账户，先记判断后撮合，核对实盘与理论超额"
+  default_prompt: "使用 $tradinggod-paper-investor 接续独立模拟账户，完成本轮研究、模拟决策和到期对账。"

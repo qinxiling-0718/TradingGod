@@ -1,5 +1,5 @@
 """TradingGod 每日 09:00 交易日极简晨报管线（专注 30 秒决策）：
-  ① 今日市场状态：五维宏观温度计 + 全球尾部风险防线
+  ① 今日市场状态：五维宏观温度计 + 全球尾部风险防线 + 全市场研究入口
   ② 今日值得关注的精选个股（按 PCA 集群去重，只列最聚焦 Top 6 + 1 行风险红灯）
   ③ 今日新增变化（严格隔夜 Delta，只报昨天没有、今天新触发的变灯/异动）
 
@@ -37,6 +37,7 @@ from tools.event_monitor import (
     run_l2_event_monitor,
 )
 from tools.stock_health_board import build_health_board
+from tools.market_research import briefing_section
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENV_PATH = PROJECT_ROOT / ".env"
@@ -437,6 +438,7 @@ def render_daily_brief(
     delta: dict[str, Any],
     sync_report: Optional[dict[str, str]] = None,
     l2_result: Optional[dict[str, Any]] = None,
+    market_research: Optional[dict[str, Any]] = None,
 ) -> str:
     """Render ultra-focused 3-module 09:00 AM daily brief (readable in 30 seconds!)."""
     m = meta.get("macro") or {}
@@ -488,6 +490,13 @@ def render_daily_brief(
             f"全球锚 `{alloc.get('global_anchor_total', 0):.0%}` ({g_str}) ｜ 现金 `{alloc.get('cash', 0):.0%}`"
         )
     lines.append("")
+
+    if market_research:
+        lines.extend(["### 盘面研究 · 谁还在获得购买力", ""])
+        lines.extend(f"- {item}" for item in market_research["overview"])
+        if market_research["file"]:
+            lines.append(f"- [查看各组、对照与落选记录]({market_research['file']})")
+        lines.append("")
 
     # ── Module 2: Today's Focused Stock Spotlight (Top 6 Deduped + 1-Line Red Alert) ──
     lines.append(f"## 二、今日值得关注的个股（零排雷 × 合理赔率 × 缩量/独立走强，去重 Top {len(spotlight)}）")
@@ -772,8 +781,11 @@ def run_daily_briefing(
                 "error": f"L2异常已静默跳过({type(exc).__name__})",
             }
 
+    # Independent of the holdings, spotlight and L2 prompt. Local research only.
+    market_research = briefing_section(meta["signal_date"], out_dir, sync=sync)
     summary_md = render_daily_brief(
-        meta, df, tail_risk, delta, sync_report=sync_report, l2_result=l2_result
+        meta, df, tail_risk, delta, sync_report=sync_report, l2_result=l2_result,
+        market_research=market_research,
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -804,6 +816,7 @@ def run_daily_briefing(
         "tail_risk": tail_risk,
         "delta": delta,
         "l2": l2_result,
+        "market_research": market_research,
         "summary_md": summary_md,
         "feishu": feishu_res,
     }

@@ -1,5 +1,7 @@
 # TradingGod — A 股中期系统化交易系统
 
+[设计路线](docs/ROADMAP.md) · [盘面与独立研究](docs/market-behavior/README.md) · [个股研究卡](docs/market-behavior/attention-cards.md) · [按问题选字段](docs/market-behavior/cards.md) · [机器人模拟账户](docs/paper-investor.md) · [投资者 Skill](.agents/skills/tradinggod-paper-investor/SKILL.md)
+
 > **最高准则**：修改任何代码、数据契约或策略前，必先阅读 [docs/CONSTITUTION.md](docs/CONSTITUTION.md) 与 [CLAUDE.md](CLAUDE.md)。
 
 经过 2026 下半年复盘，TradingGod 彻底告别“单点价值预测 / 静态 PEG 选股”，重构为一套面向 A 股高波动、强流动性周期的**中期系统化交易系统（持仓数周至数月，非超短线量化）**：
